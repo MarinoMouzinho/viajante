@@ -1,58 +1,41 @@
-<div align='center'>
-    <h1>Viajante</h1>
-    <p italic>Agente Conversacional para Reserva de Viagens</p>
-</div>
+# Viajante
 
-## Diretórios
+Agente conversacional para consultar viagens, registrar demandas por novos destinos
+e registrar ou cancelar intenções de reserva. A confirmação de reservas pela
+gestão ainda não faz parte do fluxo.
+
+## Executar localmente
+
 ```bash
-viajante/
-├── app/
-│   ├── agent/ # Agente Conversacional
-│   │   ├── __init__.py
-│   │   ├── ambiente.py
-│   │   ├── atividade_autonoma.py
-│   │   ├── contexto.py
-│   │   ├── controlador.py
-│   │   ├── estado.py
-│   │   ├── ferramentas.py
-│   │   ├── memoria.py
-│   │   └── modelo.py
-│   │
-│   ├── bot/ # Bot no telegram
-│   │   ├── __init__.py
-│   │   └── telegram.py # Conexao com Telegram
-│   │
-│   ├── data/ # dados
-│   │   └── viagens.json # arquivo de dados
-│   │
-│   ├── database/ # conexao com banco de dados
-│   │   ├── __init__.py
-│   │   ├── conexao.py # sqlite
-│   │   └── repositorios.py 
-│   │
-│   ├── services/
-│   │   ├── __init__.py
-│   │   └── viagens.py 
-│   │
-│   ├── tests/
-│   │   ├── __init__.py
-│   │   ├── test_controlador.py
-│   │   ├── test_tools.py
-│   │   └── test_viagens.py
-│   │
-│   └── main.py
-│
-├── .env
-├── .gitignore
-├── README.md
-└── requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp -n .env.example .env
 ```
 
+Preencha `GROQ_API_KEY` e configure `LLM_MODEL` no arquivo `.env`. Depois,
+inicie o simulador.
 
-## Responsabilidades:
-[ ] Conversar com cliente
-[ ] Tirar dúvidas sobre a empresa
-[ ] Apresentar viagens disponíveis
-[ ] Realizar intenção de reserva de assento(s) em uma viagem para o usuario
-[ ] Informar à gestão das reservas realizadas no momento da reserva
-[ ] Gestão decide se confirma ou cancela
+```bash
+python -m app.web.server
+```
+
+Abra <http://127.0.0.1:5000>. O servidor cria as tabelas do SQLite na
+inicialização. `DATABASE_PATH` define o arquivo do banco, e `TRIPS_DATA_PATH`
+define o caminho do catálogo. Os cadastros, as demandas e as intenções ficam
+no SQLite. As sessões do simulador e seus históricos ficam na memória do
+processo e são descartados ao reiniciar o servidor.
+
+## Estrutura
+
+- `app/agent` integra o modelo e executa as ferramentas.
+- `app/services` valida os dados e aplica as regras de negócio.
+- `app/database` gerencia as conexões e consultas ao SQLite.
+- `app/web`, `app/templates` e `app/static` implementam o simulador web local.
+- `app/tests` contém os testes automatizados.
+
+Rode a suíte local com `python -m pytest -q`.
+
+No simulador, cada mensagem processada aparece no histórico de execução.
+Selecione uma execução para conferir as ferramentas chamadas e expanda uma
+ação para ver os argumentos e o resultado.

@@ -6,7 +6,7 @@ from app.agent import memoria
 
 
 @pytest.fixture(autouse=True)
-def limpar_ambiente():
+def limpar_ambiente(banco_teste):
     simulador._sessoes.clear()
     simulador._contador_clientes = 0
     memoria._memorias.clear()

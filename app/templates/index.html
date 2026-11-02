@@ -5,24 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Viajante | Agente de viagens</title>
 
-    <link rel="stylesheet" href="../static/css/style.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
     <main class="desktop-window">
         <header class="title-bar">
             <div class="title">
-                <span class="title-icon">✈</span>
-                <span>Viajante - Ambiente de Simulação</span>
-            </div>
-
-            <div class="window-controls">
-                <button type="button" disabled>_</button>
-                <button type="button" disabled>□</button>
-                <button type="button" disabled>×</button>
+                <span class="title-icon" aria-hidden="true">✈&#xFE0E;</span>
+                <div>
+                    <h1>Viajante</h1>
+                    <p>Simulador de atendimento da Sintaxe Turismo</p>
+                </div>
             </div>
         </header>
 
-        <nav class="session-bar">
+        <nav class="session-bar" aria-label="Sessões de atendimento">
             <div class="session-tabs" id="sessionTabs">
             </div>
 
@@ -52,28 +49,23 @@
                     </div>
                 </header>
 
-                <div class="chat-content" id="chatMessages">
+                <div class="chat-content" id="chatMessages" role="log" aria-label="Histórico da conversa">
                     <div class="welcome-message">
-                        <div class="welcome-icon">✈</div>
+                        <div class="welcome-icon" aria-hidden="true">✈&#xFE0E;</div>
 
                         <h3>Bem-vindo ao Viajante!</h3>
 
                         <p>
-                            Este é o ambiente de simulação do agente
-                            conversacional da Sintaxe Turismo.
-                        </p>
-
-                        <p class="muted">
                             Selecione uma sessão e envie sua primeira mensagem.
                         </p>
                     </div>
                 </div>
 
-                
                 <footer class="chat-composer">
                     <input
                         type="text"
                         id="messageInput"
+                        aria-label="Mensagem"
                         placeholder="Digite sua mensagem..."
                         autocomplete="off"
                         disabled
@@ -126,22 +118,16 @@
                     <section class="debug-section">
                         <h3>Histórico de ações</h3>
 
-                        <div class="empty-log">
-                            <span>▤</span>
-
-                            <p>Nenhuma ação registrada.</p>
-
-                            <small>
-                                As operações aparecerão aqui.
-                            </small>
+                        <div id="executionHistory" class="execution-history">
+                            <p class="empty-log">Nenhuma execução registrada.</p>
                         </div>
                     </section>
 
                     <section class="debug-section">
                         <h3>Detalhes da execução</h3>
 
-                        <div class="empty-details">
-                            Selecione uma ação para visualizar seus detalhes.
+                        <div id="executionDetails" class="execution-details">
+                            <p class="empty-details">Selecione uma execução para ver suas ações.</p>
                         </div>
                     </section>
 

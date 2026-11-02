@@ -1,10 +1,8 @@
-
 import json
 
 from app.agent.contexto import criar_mensagem_sistema
 from app.agent.tools import FERRAMENTAS, executar_ferramenta
 from app.agent.modelo import gerar_resposta
-
 
 def executar_agente(
     mensagem: str,
@@ -48,6 +46,7 @@ def executar_agente(
     })
 
     iteracoes = 0
+    acoes = []
 
     for rodada in range(max_iteracoes + 1):
 
@@ -58,35 +57,38 @@ def executar_agente(
 
         mensagem_assistente = resposta.choices[0].message
 
-        # Converte a mensagem do SDK em dicionário
         mensagem_assistente = mensagem_assistente.model_dump(
             exclude_none=True
         )
 
-        mensagens.append(mensagem_assistente)
-
         chamadas = mensagem_assistente.get("tool_calls")
 
         if not chamadas:
+            mensagens.append(mensagem_assistente)
             conteudo = mensagem_assistente.get("content")
 
             return {
                 "resposta": conteudo or "",
                 "historico": mensagens,
-                "iteracoes": iteracoes
+                "iteracoes": iteracoes,
+                "acoes": acoes
             }
 
         if rodada == max_iteracoes:
+            aviso = (
+                "Não consegui concluir sua solicitação neste momento. "
+                "Por favor, tente novamente ou solicite atendimento humano."
+            )
+            mensagens.append({"role": "assistant", "content": aviso})
             return {
-                "resposta": (
-                    "Não consegui concluir sua solicitação neste momento. "
-                    "Por favor, tente novamente ou solicite atendimento humano."
-                ),
+                "resposta": aviso,
                 "historico": mensagens,
                 "iteracoes": iteracoes,
-                "limite_atingido": True
+                "limite_atingido": True,
+                "acoes": acoes
             }
 
+        mensagens.append(mensagem_assistente)
         iteracoes += 1
 
         for chamada in chamadas:
@@ -99,6 +101,20 @@ def executar_agente(
                 argumentos=argumentos,
                 telegram_chat_id=telegram_chat_id
             )
+
+            argumentos_registrados = argumentos
+            if isinstance(argumentos, str):
+                try:
+                    argumentos_registrados = json.loads(argumentos)
+                except json.JSONDecodeError:
+                    pass
+
+            acoes.append({
+                "ferramenta": nome_ferramenta,
+                "argumentos": argumentos_registrados,
+                "resultado": resultado,
+                "iteracao": iteracoes
+            })
 
             conteudo_resultado = json.dumps(
                 resultado,
@@ -120,5 +136,6 @@ def executar_agente(
         ),
         "historico": mensagens,
         "iteracoes": iteracoes,
-        "limite_atingido": True
+        "limite_atingido": True,
+        "acoes": acoes
     }

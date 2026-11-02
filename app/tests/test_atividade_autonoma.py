@@ -229,6 +229,30 @@ def test_limite_de_iteracoes(monkeypatch):
     assert resultado["iteracoes"] == 1
     assert len(chamadas_ferramenta) == 1
     assert len(chamadas_modelo) == 2
+    assert resultado["historico"][-2]["role"] == "tool"
+    assert resultado["historico"][-1] == {
+        "role": "assistant",
+        "content": resultado["resposta"]
+    }
+
+
+def test_argumentos_invalidos_sao_devolvidos_ao_modelo(monkeypatch):
+    respostas = iter([
+        criar_resposta(
+            tool_calls=[criar_chamada_ferramenta("listar_viagens", "{")]
+        ),
+        criar_resposta(conteudo="Posso tentar de novo.")
+    ])
+    monkeypatch.setattr(
+        atividade_autonoma, "gerar_resposta", lambda **kwargs: next(respostas)
+    )
+
+    resultado = atividade_autonoma.executar_agente("Liste as viagens.", "123")
+
+    assert resultado["resposta"] == "Posso tentar de novo."
+    assert resultado["acoes"][0]["argumentos"] == "{"
+    assert resultado["acoes"][0]["resultado"]["sucesso"] is False
+    assert resultado["historico"][-2]["role"] == "tool"
 
 
 def test_historico_anterior_e_preservado(monkeypatch):

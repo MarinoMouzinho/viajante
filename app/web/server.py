@@ -1,7 +1,9 @@
 from flask import Flask
+from app.database.repositorios import inicializar_banco
 from app.web.routes import web
 
 def criar_aplicacao() -> Flask:
+    inicializar_banco()
     aplicacao = Flask(
         __name__,
         template_folder="../templates",
@@ -10,11 +12,8 @@ def criar_aplicacao() -> Flask:
     aplicacao.register_blueprint(web)
     return aplicacao
 
-app = criar_aplicacao()
-
 if __name__ == "__main__":
-    app.run(
+    criar_aplicacao().run(
         host="127.0.0.1",
-        port=5000,
-        debug=True
+        port=5000
     )

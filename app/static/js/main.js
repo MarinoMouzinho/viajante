@@ -11,9 +11,20 @@ const sessionCreatedAtElement = document.getElementById("sessionCreatedAt");
 const chatMessages = document.getElementById("chatMessages");
 const messageInput = document.getElementById("messageInput");
 const sendMessageButton = document.getElementById("sendMessageButton");
+const executionHistory = document.getElementById("executionHistory");
+const executionDetails = document.getElementById("executionDetails");
 
 let sessoes = [];
 let sessaoAtiva = null;
+let ultimaCarga = 0;
+const sessoesOcupadas = new Set();
+
+function atualizarControles() {
+    const bloqueado = !sessaoAtiva || sessoesOcupadas.has(sessaoAtiva);
+    messageInput.disabled = bloqueado;
+    sendMessageButton.disabled = bloqueado;
+    clearSessionButton.disabled = bloqueado;
+}
 
 async function requisicao(url, opcoes = {}) {
     const resposta = await fetch(url, {
@@ -38,13 +49,12 @@ function formatarData(data) {
 }
 
 function atualizarInformacoesSessao(sessao) {
+    atualizarControles();
     if (!sessao) {
         sessionIdElement.textContent = "--";
         sessionClientElement.textContent = "--";
         sessionStatusElement.textContent = "Aguardando";
         sessionCreatedAtElement.textContent = "--";
-
-        clearSessionButton.disabled = true;
         return;
     }
 
@@ -52,8 +62,6 @@ function atualizarInformacoesSessao(sessao) {
     sessionClientElement.textContent = sessao.cliente;
     sessionStatusElement.textContent = sessao.estado;
     sessionCreatedAtElement.textContent = formatarData(sessao.criada_em);
-
-    clearSessionButton.disabled = false;
 }
 
 
@@ -72,6 +80,9 @@ function renderizarAbas() {
         nome.type = "button";
         nome.className = "session-tab-name";
         nome.textContent = sessao.cliente;
+        if (sessao.id === sessaoAtiva) {
+            nome.setAttribute("aria-current", "true");
+        }
 
         nome.addEventListener("click", () => {
             selecionarSessao(sessao.id);
@@ -82,6 +93,7 @@ function renderizarAbas() {
         fechar.className = "session-tab-close";
         fechar.textContent = "×";
         fechar.title = "Encerrar sessão";
+        fechar.setAttribute("aria-label", `Encerrar sessão de ${sessao.cliente}`);
 
         fechar.addEventListener("click", event => {
             event.stopPropagation();
@@ -136,9 +148,6 @@ async function criarSessao() {
         renderizarAbas();
         atualizarInformacoesSessao(dados.sessao);
 
-        messageInput.disabled = false;
-        sendMessageButton.disabled = false;
-
         await carregarMensagens(sessaoAtiva);
 
         messageInput.focus();
@@ -157,9 +166,6 @@ async function selecionarSessao(sessaoId) {
     sessaoAtiva = sessaoId;
     renderizarAbas();
     atualizarInformacoesSessao(sessao);
-    messageInput.disabled = false;
-    sendMessageButton.disabled = false;
-
     await carregarMensagens(sessaoId);
 }
 
@@ -194,9 +200,7 @@ async function encerrarSessao(sessaoId) {
             } else {
                 atualizarInformacoesSessao(null);
                 exibirEstadoInicial();
-
-                messageInput.disabled = true;
-                sendMessageButton.disabled = true;
+                renderizarExecucoes();
             }
         }
 
@@ -208,7 +212,8 @@ async function encerrarSessao(sessaoId) {
 }
 
 async function limparSessao() {
-    if (!sessaoAtiva) {
+    const sessaoId = sessaoAtiva;
+    if (!sessaoId || sessoesOcupadas.has(sessaoId)) {
         return;
     }
 
@@ -220,15 +225,22 @@ async function limparSessao() {
         return;
     }
 
+    sessoesOcupadas.add(sessaoId);
+    atualizarControles();
     try {
-        await requisicao(`/api/sessoes/${sessaoAtiva}/limpar`, {
+        await requisicao(`/api/sessoes/${sessaoId}/limpar`, {
             method: "POST"
         });
 
-        exibirEstadoInicial();
+        if (sessaoAtiva === sessaoId) {
+            await carregarMensagens(sessaoId);
+        }
 
     } catch (erro) {
         alert(erro.message);
+    } finally {
+        sessoesOcupadas.delete(sessaoId);
+        atualizarControles();
     }
 }
 
@@ -260,7 +272,8 @@ function exibirEstadoInicial() {
 
     const icone = document.createElement("div");
     icone.className = "welcome-icon";
-    icone.textContent = "✈";
+    icone.setAttribute("aria-hidden", "true");
+    icone.textContent = "✈\uFE0E";
 
     const titulo = document.createElement("h3");
     titulo.textContent = "Bem-vindo ao Viajante!";
@@ -272,15 +285,81 @@ function exibirEstadoInicial() {
     chatMessages.appendChild(boasVindas);
 }
 
+function criarTexto(tag, texto, classe) {
+    const elemento = document.createElement(tag);
+    elemento.textContent = texto;
+    if (classe) {
+        elemento.className = classe;
+    }
+    return elemento;
+}
+
+function mostrarDetalhesExecucao(execucao) {
+    const iteracoes = execucao.iteracoes === 1 ? "1 iteração" : `${execucao.iteracoes} iterações`;
+    const resumo = execucao.limite_atingido ? `${iteracoes} · Limite atingido` : iteracoes;
+    executionDetails.replaceChildren(criarTexto("p", resumo, "execution-summary"));
+
+    if (!execucao.acoes.length) {
+        executionDetails.append(criarTexto("p", "Nenhuma ferramenta foi chamada.", "empty-details"));
+        return;
+    }
+
+    for (const acao of execucao.acoes) {
+        const detalhes = document.createElement("details");
+        const estado = acao.resultado.sucesso ? "Sucesso" : "Falha";
+        detalhes.append(
+            criarTexto("summary", `${acao.ferramenta} · ${estado} · Iteração ${acao.iteracao}`),
+            criarTexto("strong", "Argumentos"),
+            criarTexto("pre", JSON.stringify(acao.argumentos, null, 2)),
+            criarTexto("strong", "Resultado"),
+            criarTexto("pre", JSON.stringify(acao.resultado, null, 2))
+        );
+        executionDetails.append(detalhes);
+    }
+}
+
+function renderizarExecucoes(execucoes = []) {
+    executionHistory.replaceChildren();
+    executionDetails.replaceChildren();
+
+    if (!execucoes.length) {
+        executionHistory.append(criarTexto("p", "Nenhuma execução registrada.", "empty-log"));
+        executionDetails.append(criarTexto("p", "Selecione uma execução para ver suas ações.", "empty-details"));
+        return;
+    }
+
+    const botoes = execucoes.slice().reverse().map(execucao => {
+        const total = execucao.acoes.length;
+        const contagem = total === 1 ? "1 ação" : `${total} ações`;
+        const botao = document.createElement("button");
+        botao.type = "button";
+        botao.setAttribute("aria-pressed", "false");
+        botao.append(criarTexto("span", execucao.mensagem), criarTexto("small", contagem));
+        botao.addEventListener("click", () => {
+            executionHistory.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+            botao.setAttribute("aria-pressed", "true");
+            mostrarDetalhesExecucao(execucao);
+        });
+        executionHistory.append(botao);
+        return botao;
+    });
+    botoes[0].click();
+}
 
 async function carregarMensagens(sessaoId) {
+    const carga = ++ultimaCarga;
     chatMessages.replaceChildren();
+    renderizarExecucoes();
 
     try {
         const dados = await requisicao(
             `/api/sessoes/${sessaoId}/mensagens`
         );
+        if (carga !== ultimaCarga || sessaoAtiva !== sessaoId) {
+            return;
+        }
 
+        renderizarExecucoes(dados.execucoes);
         if (dados.mensagens.length === 0) {
             exibirEstadoInicial();
             return;
@@ -294,6 +373,9 @@ async function carregarMensagens(sessaoId) {
         });
 
     } catch (erro) {
+        if (carga !== ultimaCarga || sessaoAtiva !== sessaoId) {
+            return;
+        }
         exibirEstadoInicial();
         alert(erro.message);
     }
@@ -302,14 +384,15 @@ async function carregarMensagens(sessaoId) {
 
 async function enviarMensagem() {
     const mensagem = messageInput.value.trim();
+    const sessaoId = sessaoAtiva;
 
-    if (!mensagem || !sessaoAtiva) {
+    if (!mensagem || !sessaoId || sessoesOcupadas.has(sessaoId)) {
         return;
     }
 
-    messageInput.disabled = true;
-    sendMessageButton.disabled = true;
-
+    sessoesOcupadas.add(sessaoId);
+    ultimaCarga++;
+    atualizarControles();
     adicionarMensagem("user", mensagem);
 
     messageInput.value = "";
@@ -317,16 +400,13 @@ async function enviarMensagem() {
     const indicador = document.createElement("div");
     indicador.className = "message message-assistant";
     indicador.textContent = "Viajante está pensando...";
-    indicador.id = "thinkingIndicator";
 
     chatMessages.appendChild(indicador);
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
-    const sessaoId = sessaoAtiva;
-
     try {
-        const dados = await requisicao(
-            `/api/sessoes/${sessaoAtiva}/mensagens`,
+        await requisicao(
+            `/api/sessoes/${sessaoId}/mensagens`,
             {
                 method: "POST",
                 body: JSON.stringify({
@@ -336,31 +416,23 @@ async function enviarMensagem() {
         );
 
         if (sessaoAtiva === sessaoId) {
-            indicador.remove();
-            adicionarMensagem("assistant", dados.resposta);
-        }else{
-            indicador.remove();
+            await carregarMensagens(sessaoId);
         }
-        
-        console.log("Execução do agente:", {
-            iteracoes: dados.iteracoes,
-            limiteAtingido: dados.limite_atingido
-        });
-
     } catch (erro) {
-        indicador.remove();
-
-        adicionarMensagem(
-            "assistant",
-            `Não foi possível processar sua mensagem: ${erro.message}`
-        );
-
-        await carregarMensagens(sessaoAtiva);
-
+        if (sessaoAtiva === sessaoId) {
+            await carregarMensagens(sessaoId);
+            if (sessaoAtiva === sessaoId) {
+                messageInput.value = mensagem;
+                alert(erro.message);
+            }
+        }
     } finally {
-        messageInput.disabled = false;
-        sendMessageButton.disabled = false;
-        messageInput.focus();
+        indicador.remove();
+        sessoesOcupadas.delete(sessaoId);
+        atualizarControles();
+        if (sessaoAtiva === sessaoId) {
+            messageInput.focus();
+        }
     }
 }
 

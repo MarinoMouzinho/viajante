@@ -4,10 +4,12 @@ import pytest
 from app.web.server import criar_aplicacao
 from app.web import simulador, routes
 from app.agent import memoria
+from app.services import clientes
 
 
 @pytest.fixture
-def cliente_web():
+def cliente_web(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "simulador.db"))
     aplicacao = criar_aplicacao()
     aplicacao.config["TESTING"] = True
 
@@ -62,7 +64,8 @@ def test_processar_mensagem_com_agente(cliente_web, monkeypatch):
 
     def agente_simulado(mensagem, telegram_chat_id, historico):
         assert mensagem == "Olá!"
-        assert telegram_chat_id == sessao["id"]
+        assert telegram_chat_id.isdigit()
+        assert clientes.buscar_cliente(telegram_chat_id)["nome_telegram"] == sessao["cliente"]
 
         return {
             "resposta": "Olá! Como posso ajudar?",

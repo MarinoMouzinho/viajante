@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, current_app, jsonify, render_template, request
 from app.agent import memoria
 from app.agent.atividade_autonoma import executar_agente
 from app.web import simulador
@@ -18,7 +18,14 @@ def obter_sessoes():
 
 @web.route("/api/sessoes", methods=["POST"])
 def criar_sessao():
-    sessao = simulador.criar_sessao()
+    try:
+        sessao = simulador.criar_sessao()
+    except Exception:
+        current_app.logger.exception("Falha ao criar sessão do simulador")
+        return jsonify({
+            "sucesso": False,
+            "erro": "Não foi possível criar a sessão."
+        }), 500
     return jsonify({
         "sucesso": True,
         "sessao": sessao
@@ -71,9 +78,9 @@ def limpar_sessao(sessao_id):
 @web.route("/api/sessoes/<sessao_id>/mensagens", methods=["GET"])
 def obter_mensagens(sessao_id):
     try:
-        simulador.buscar_sessao(sessao_id)
-
-        historico = memoria.obter_historico(sessao_id)
+        with simulador.operar_sessao(sessao_id) as sessao:
+            historico = memoria.obter_historico(sessao_id)
+            execucoes = sessao["execucoes"].copy()
 
         mensagens = [
             {
@@ -87,7 +94,8 @@ def obter_mensagens(sessao_id):
 
         return jsonify({
             "sucesso": True,
-            "mensagens": mensagens
+            "mensagens": mensagens,
+            "execucoes": execucoes
         })
 
     except (ValueError, LookupError) as erro:
@@ -117,24 +125,30 @@ def enviar_mensagem(sessao_id):
                 "erro": "Digite uma mensagem antes de enviar."
             }), 400
 
-        historico = memoria.obter_historico(sessao_id)
+        with simulador.operar_sessao(sessao_id) as sessao:
+            historico = memoria.obter_historico(sessao_id)
 
-        resultado = executar_agente(
-            mensagem=mensagem,
-            telegram_chat_id=sessao_id,
-            historico=historico
-        )
+            resultado = executar_agente(
+                mensagem=mensagem,
+                telegram_chat_id=sessao["telegram_chat_id"],
+                historico=historico
+            )
 
-        memoria.atualizar_historico(
-            sessao_id,
-            resultado["historico"]
-        )
+            memoria.atualizar_historico(sessao_id, resultado["historico"])
+            execucao = {
+                "mensagem": mensagem.strip(),
+                "iteracoes": resultado["iteracoes"],
+                "acoes": resultado.get("acoes", []),
+                "limite_atingido": resultado.get("limite_atingido", False)
+            }
+            sessao["execucoes"].append(execucao)
 
         return jsonify({
             "sucesso": True,
             "resposta": resultado["resposta"],
-            "iteracoes": resultado["iteracoes"],
-            "limite_atingido": resultado.get("limite_atingido", False)
+            "iteracoes": execucao["iteracoes"],
+            "acoes": execucao["acoes"],
+            "limite_atingido": execucao["limite_atingido"]
         })
 
     except LookupError as erro:
@@ -150,7 +164,9 @@ def enviar_mensagem(sessao_id):
         }), 400
 
     except Exception:
+        current_app.logger.exception("Falha ao processar mensagem do simulador")
+
         return jsonify({
             "sucesso": False,
-            "erro": "Ocorreu um erro ao processar sua mensagem."
+            "erro": "Não foi possível processar a mensagem."
         }), 500
