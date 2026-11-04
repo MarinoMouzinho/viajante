@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administração | Viajante</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script defer src="{{ url_for('static', filename='js/admin.js') }}"></script>
+</head>
+<body>
+    <main class="desktop-window admin-window">
+        <header class="title-bar">
+            <div class="title">
+                <span class="title-icon" aria-hidden="true">✈&#xFE0E;</span>
+                <div>
+                    <h1>Administração</h1>
+                    <p>Intenções de reserva do Viajante</p>
+                </div>
+            </div>
+        </header>
+
+        <nav class="session-bar" aria-label="Navegação">
+            <a href="{{ url_for('web.index') }}">← Voltar ao simulador</a>
+        </nav>
+
+        <section class="debug-panel admin-panel" aria-labelledby="intentTitle">
+            <header class="panel-header admin-toolbar">
+                <h2 id="intentTitle">Intenções no banco</h2>
+                <div class="chat-header-actions">
+                    <label for="intentFilter">Estado</label>
+                    <select id="intentFilter">
+                        <option value="">Todas</option>
+                        <option value="pendente">Pendentes</option>
+                        <option value="concluida">Concluídas</option>
+                        <option value="cancelada">Canceladas</option>
+                    </select>
+                    <button type="button" id="refreshIntents">Atualizar</button>
+                </div>
+            </header>
+            <div class="admin-table-wrap" role="region" aria-labelledby="intentTitle" tabindex="0">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">ID</th>
+                            <th scope="col">Cliente</th>
+                            <th scope="col">Viagem</th>
+                            <th scope="col">Passagens</th>
+                            <th scope="col">Assento</th>
+                            <th scope="col">Criada em</th>
+                            <th scope="col">Estado</th>
+                            <th scope="col">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="intentRows"></tbody>
+                </table>
+            </div>
+            <p id="intentStatus" class="admin-feedback" role="status">Carregando intenções…</p>
+        </section>
+    </main>
+</body>
+</html>

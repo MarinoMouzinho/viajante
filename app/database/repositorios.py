@@ -240,6 +240,36 @@ def listar_intencoes_cliente(cliente_id: int) -> list:
         """, (cliente_id,))
         return [dict(intencao) for intencao in resultado.fetchall()]
 
+def listar_intencoes_administracao() -> list[dict]:
+    with closing(conectar()) as conexao:
+        resultado = conexao.execute("""
+            SELECT i.id, i.viagem_id, i.quantidade_passagens,
+                   i.preferencia_assento, i.status, i.criado_em,
+                   c.id AS cliente_id, c.nome_telegram AS cliente
+            FROM intencoes_reserva AS i
+            JOIN clientes AS c ON c.id = i.cliente_id
+            ORDER BY i.id DESC
+        """)
+        return [dict(intencao) for intencao in resultado.fetchall()]
+
+
+def atualizar_intencao_pendente(intencao_id: int, status: str) -> bool | None:
+    """Retorna None se inexistente e False se já processada."""
+    with closing(conectar()) as conexao, conexao:
+        resultado = conexao.execute("""
+            UPDATE intencoes_reserva
+            SET status = ?
+            WHERE id = ? AND status = 'pendente'
+        """, (status, intencao_id))
+        if resultado.rowcount:
+            return True
+
+        existente = conexao.execute(
+            "SELECT 1 FROM intencoes_reserva WHERE id = ?", (intencao_id,)
+        ).fetchone()
+        return False if existente else None
+
+
 def cancelar_intencao(
     intencao_id: int,
     cliente_id: int

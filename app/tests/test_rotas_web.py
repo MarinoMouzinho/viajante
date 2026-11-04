@@ -147,3 +147,70 @@ def test_historico_de_sessao_inexistente(cliente_web):
     )
 
     assert resposta.status_code == 404
+
+
+@pytest.mark.parametrize("status", ["concluida", "cancelada"])
+def test_execucao_e_intencao_no_painel(cliente_web, monkeypatch, status):
+    from app.agent.tools import executar_ferramenta
+    from app.services import viagens
+
+    sessao = simulador.criar_sessao()
+    outra_sessao = simulador.criar_sessao()
+    mensagens_url = f"/api/sessoes/{sessao['id']}/mensagens"
+    admin_url = "/api/admin/intencoes"
+    assert cliente_web.get("/admin").status_code == 200
+    assert cliente_web.get(admin_url).get_json()["intencoes"] == []
+
+    def agente_simulado(mensagem, telegram_chat_id, historico):
+        argumentos = {
+            "viagem_id": viagens.listar_viagens()[0]["id"],
+            "quantidade": 1
+        }
+        ferramenta = "registrar_intencao"
+        resultado = executar_ferramenta(ferramenta, argumentos, telegram_chat_id)
+        assert resultado["sucesso"] is True
+        return {
+            "resposta": "Intenção registrada.",
+            "historico": historico + [
+                {"role": "user", "content": mensagem},
+                {"role": "assistant", "content": "Intenção registrada."}
+            ],
+            "iteracoes": 1,
+            "acoes": [{
+                "ferramenta": ferramenta,
+                "argumentos": argumentos,
+                "resultado": resultado,
+                "iteracao": 1
+            }]
+        }
+
+    monkeypatch.setattr(routes, "executar_agente", agente_simulado)
+    resposta = cliente_web.post(mensagens_url, json={"mensagem": "Quero registrar uma intenção."})
+    assert resposta.status_code == 200
+    execucoes = cliente_web.get(mensagens_url).get_json()["execucoes"]
+    assert execucoes[0]["acoes"] == resposta.get_json()["acoes"]
+    assert execucoes[0]["iteracoes"] == 1
+
+    outra_url = f"/api/sessoes/{outra_sessao['id']}/mensagens"
+    assert cliente_web.get(outra_url).get_json()["execucoes"] == []
+
+    [intencao] = cliente_web.get(admin_url).get_json()["intencoes"]
+    assert intencao["status"] == "pendente"
+    assert intencao["cliente"] == sessao["cliente"]
+    intencao_url = f"{admin_url}/{intencao['id']}"
+    assert cliente_web.patch(intencao_url, json={"status": status}).status_code == 200
+    assert cliente_web.patch(intencao_url, json={"status": status}).status_code == 409
+
+    cliente_web.post(f"/api/sessoes/{sessao['id']}/limpar")
+    assert cliente_web.get(mensagens_url).get_json()["execucoes"] == []
+
+    [intencao] = cliente_web.get(admin_url).get_json()["intencoes"]
+    assert intencao["status"] == status
+
+
+def test_painel_administrativo_restrito_ao_endereco_local(cliente_web):
+    url = "/api/admin/intencoes"
+    assert cliente_web.get(url, base_url="http://outro-host.test").status_code == 403
+    assert cliente_web.get(url, environ_overrides={"REMOTE_ADDR": "192.0.2.1"}).status_code == 403
+    assert cliente_web.patch(f"{url}/1", json={"status": "pendente"}).status_code == 400
+    assert cliente_web.patch(f"{url}/1", json={"status": "concluida"}).status_code == 404

@@ -39,3 +39,12 @@ Rode a suíte local com `python -m pytest -q`.
 No simulador, cada mensagem processada aparece no histórico de execução.
 Selecione uma execução para conferir as ferramentas chamadas e expanda uma
 ação para ver os argumentos e o resultado.
+
+Use **Modo administrador** para acompanhar as intenções no SQLite. O painel
+atualiza a lista a cada quatro segundos enquanto está visível. Intenções
+pendentes podem ser concluídas ou canceladas. Os registros continuam no
+banco e podem ser consultados pelo filtro de estado. Concluir uma intenção
+atualiza seu estado no Viajante.
+
+O painel administrativo é para uso local e restringe o acesso à interface
+de loopback. Ele não usa autenticação de usuários.
