@@ -14,7 +14,7 @@ def registrar_intencao(
     preferencia_assento: str = "indiferente"
 ) -> dict:
     """
-    Registra uma intenção de reserva para uma viagem disponível.
+    Registra uma reserva pendente para uma viagem disponível.
     """
 
     telegram_chat_id = clientes.validar_telegram_chat_id(
@@ -54,14 +54,37 @@ def registrar_intencao(
 
     if viagem["status"] != "disponivel":
         raise ValueError(
-            "Esta viagem não está disponível para novas intenções."
+            "Esta viagem não está disponível para novas reservas."
         )
 
-    intencao_id = repositorios.inserir_intencao(
+    if not cliente["telefone"]:
+        raise ValueError(
+            "Cadastre um telefone de contato antes de registrar a reserva."
+        )
+
+    assentos = viagem.get("assentos")
+    if not isinstance(assentos, list):
+        raise ValueError(
+            "A disponibilidade de assentos desta viagem não consta no catálogo."
+        )
+
+    livres = [
+        assento for assento in assentos
+        if isinstance(assento, dict)
+        and assento.get("situacao") == "livre"
+        and type(assento.get("numero")) is int
+        and assento["numero"] > 0
+    ]
+    if preferencia_assento != "indiferente":
+        livres.sort(key=lambda assento: assento.get("posicao") != preferencia_assento)
+
+    candidatos = list(dict.fromkeys(assento["numero"] for assento in livres))
+    intencao_id, numeros = repositorios.reservar_assentos(
         cliente_id=cliente["id"],
         viagem_id=viagem_id,
-        quantidade_passagens=quantidade,
-        preferencia_assento=preferencia_assento
+        quantidade=quantidade,
+        preferencia_assento=preferencia_assento,
+        candidatos=candidatos
     )
 
     return {
@@ -72,13 +95,14 @@ def registrar_intencao(
         "titulo_viagem": viagem["titulo"],
         "quantidade_passagens": quantidade,
         "preferencia_assento": preferencia_assento,
+        "assentos": numeros,
         "status": "pendente"
     }
 
 
 def consultar_intencoes(telegram_chat_id: str) -> list:
     """
-    Consulta todas as intenções de reserva de um cliente,
+    Consulta todas as reservas de um cliente,
     incluindo informações da viagem correspondente.
     """
 
@@ -129,7 +153,7 @@ def cancelar_intencao(
     intencao_id: int
 ) -> dict:
     """
-    Cancela uma intenção pendente pertencente ao cliente.
+    Cancela uma reserva pendente pertencente ao cliente.
     """
 
     telegram_chat_id = clientes.validar_telegram_chat_id(
@@ -137,10 +161,10 @@ def cancelar_intencao(
     )
 
     if isinstance(intencao_id, bool) or not isinstance(intencao_id, int):
-        raise ValueError("O ID da intenção deve ser um número inteiro.")
+        raise ValueError("O ID da reserva deve ser um número inteiro.")
 
     if intencao_id <= 0:
-        raise ValueError("O ID da intenção deve ser maior que zero.")
+        raise ValueError("O ID da reserva deve ser maior que zero.")
 
     cliente = clientes.buscar_cliente(telegram_chat_id)
 
@@ -154,12 +178,12 @@ def cancelar_intencao(
 
     if not intencao:
         raise LookupError(
-            "Intenção não encontrada ou não pertence a este cliente."
+            "Reserva não encontrada ou não pertence a este cliente."
         )
 
     if intencao["status"] != "pendente":
         raise ValueError(
-            "Somente intenções pendentes podem ser canceladas."
+            "Somente reservas pendentes podem ser canceladas."
         )
 
     cancelado = repositorios.cancelar_intencao(
@@ -169,7 +193,7 @@ def cancelar_intencao(
 
     if not cancelado:
         raise ValueError(
-            "Não foi possível cancelar a intenção. "
+            "Não foi possível cancelar a reserva. "
             "Verifique se ela ainda está pendente."
         )
 

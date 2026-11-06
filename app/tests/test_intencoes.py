@@ -1,5 +1,15 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 from app.services import intencoes, clientes, viagens
+
+ASSENTOS_TESTE = [
+    {"numero": 1, "posicao": "corredor", "situacao": "livre"},
+    {"numero": 2, "posicao": "corredor", "situacao": "livre"},
+    {"numero": 3, "posicao": "janela", "situacao": "reservado"},
+    {"numero": 4, "posicao": "janela", "situacao": "pago"}
+]
 
 @pytest.fixture
 def preparar_cenario(banco_teste, monkeypatch):
@@ -7,13 +17,14 @@ def preparar_cenario(banco_teste, monkeypatch):
     Prepara um cliente e uma viagem fictícia para os testes.
     """
 
-    clientes.cadastrar_cliente("123456789")
+    clientes.cadastrar_cliente("123456789", telefone="83999999999")
 
     viagem_exemplo = {
         "id": "V001",
         "titulo": "Excursão Serra do Rio do Rastro",
         "status": "disponivel",
-        "preco_individual": 289.90
+        "preco_individual": 289.90,
+        "assentos": ASSENTOS_TESTE
     }
 
     monkeypatch.setattr(
@@ -38,7 +49,10 @@ def cenario_consulta(banco_teste, monkeypatch):
         "destino": "Serra do Rio do Rastro",
         "datahora_ida": "2027-01-15T08:00:00",
         "datahora_volta": "2027-01-17T18:00:00",
-        "status": "disponivel"
+        "status": "disponivel",
+        "assentos": ASSENTOS_TESTE + [
+            {"numero": 5, "posicao": "janela", "situacao": "livre"}
+        ]
     }
 
     monkeypatch.setattr(
@@ -47,8 +61,8 @@ def cenario_consulta(banco_teste, monkeypatch):
         lambda viagem_id: viagem if viagem_id == "V001" else None
     )
 
-    cliente_a = clientes.cadastrar_cliente("123456789")
-    cliente_b = clientes.cadastrar_cliente("987654321")
+    cliente_a = clientes.cadastrar_cliente("123456789", telefone="83999999999")
+    cliente_b = clientes.cadastrar_cliente("987654321", telefone="83988888888")
 
     intencao = intencoes.registrar_intencao(
         telegram_chat_id="123456789",
@@ -77,6 +91,7 @@ def test_registrar_intencao(preparar_cenario):
     assert resultado["viagem_id"] == "V001"
     assert resultado["quantidade_passagens"] == 2
     assert resultado["preferencia_assento"] == "janela"
+    assert resultado["assentos"] == [1, 2]
     assert resultado["status"] == "pendente"
 
 
@@ -88,6 +103,44 @@ def test_registrar_intencao_sem_preferencia(preparar_cenario):
     )
 
     assert resultado["preferencia_assento"] == "indiferente"
+
+
+def test_rejeitar_intencao_acima_dos_assentos_livres(preparar_cenario):
+    with pytest.raises(ValueError, match="disponíveis: 2"):
+        intencoes.registrar_intencao("123456789", "V001", 3)
+
+    assert intencoes.consultar_intencoes("123456789") == []
+
+
+def test_rejeitar_intencao_sem_disponibilidade_no_catalogo(preparar_cenario):
+    del preparar_cenario["assentos"]
+
+    with pytest.raises(ValueError, match="não consta no catálogo"):
+        intencoes.registrar_intencao("123456789", "V001", 1)
+
+    assert intencoes.consultar_intencoes("123456789") == []
+
+
+def test_reservas_concorrentes_disputam_a_ultima_vaga(preparar_cenario):
+    preparar_cenario["assentos"] = ASSENTOS_TESTE[:1]
+    clientes.cadastrar_cliente("987654321", telefone="83988888888")
+    largada = Barrier(2, timeout=5)
+
+    def reservar(cliente):
+        largada.wait()
+        try:
+            return intencoes.registrar_intencao(cliente, "V001", 1)
+        except ValueError as erro:
+            assert "disponíveis: 0" in str(erro)
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        resultados = list(executor.map(reservar, ("123456789", "987654321")))
+
+    [reserva] = [resultado for resultado in resultados if resultado]
+    assert reserva["assentos"] == [1]
+    intencoes.cancelar_intencao(reserva["telegram_chat_id"], reserva["id"])
+    assert intencoes.registrar_intencao("987654321", "V001", 1)["assentos"] == [1]
 
 
 def test_cliente_inexistente(preparar_cenario):

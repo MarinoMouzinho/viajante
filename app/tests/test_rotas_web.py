@@ -152,7 +152,7 @@ def test_historico_de_sessao_inexistente(cliente_web):
 @pytest.mark.parametrize("status", ["concluida", "cancelada"])
 def test_execucao_e_intencao_no_painel(cliente_web, monkeypatch, status):
     from app.agent.tools import executar_ferramenta
-    from app.services import viagens
+    from app.services import intencoes, viagens
 
     sessao = simulador.criar_sessao()
     outra_sessao = simulador.criar_sessao()
@@ -167,6 +167,13 @@ def test_execucao_e_intencao_no_painel(cliente_web, monkeypatch, status):
             "quantidade": 1
         }
         ferramenta = "registrar_intencao"
+        sem_telefone = executar_ferramenta(ferramenta, argumentos, telegram_chat_id)
+        assert sem_telefone["sucesso"] is False
+        assert "telefone" in sem_telefone["erro"]
+        assert intencoes.consultar_intencoes(telegram_chat_id) == []
+        assert executar_ferramenta(
+            "atualizar_telefone", {"telefone": "83999999999"}, telegram_chat_id
+        )["sucesso"] is True
         resultado = executar_ferramenta(ferramenta, argumentos, telegram_chat_id)
         assert resultado["sucesso"] is True
         return {

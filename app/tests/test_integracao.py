@@ -16,7 +16,11 @@ def ambiente_integracao(banco_teste, monkeypatch):
         "destino": "Serra do Rio do Rastro",
         "status": "disponivel",
         "datahora_ida": "2026-12-10T06:00:00",
-        "datahora_volta": "2026-12-12T18:00:00"
+        "datahora_volta": "2026-12-12T18:00:00",
+        "assentos": [
+            {"numero": 1, "situacao": "livre"},
+            {"numero": 2, "situacao": "livre"}
+        ]
     }
 
     def buscar_viagem(viagem_id):
@@ -65,7 +69,7 @@ def test_fluxo_completo_intencao_reserva(ambiente_integracao):
     de uma intenção de reserva.
     """
 
-    cliente = clientes.cadastrar_cliente("123456789")
+    cliente = clientes.cadastrar_cliente("123456789", telefone="83999999999")
 
     intencao = intencoes.registrar_intencao(
         telegram_chat_id="123456789",
@@ -111,7 +115,7 @@ def test_cliente_nao_acessa_intencao_de_outro(
     uma intenção pertencente a outro cliente.
     """
 
-    clientes.cadastrar_cliente("123456789")
+    clientes.cadastrar_cliente("123456789", telefone="83999999999")
     clientes.cadastrar_cliente("987654321")
 
     intencao = intencoes.registrar_intencao(

@@ -32,6 +32,21 @@ def inicializar_banco():
                 FOREIGN KEY (cliente_id)
                     REFERENCES clientes(id)
             );
+            CREATE TABLE IF NOT EXISTS assentos_reservados (
+                reserva_id INTEGER NOT NULL REFERENCES intencoes_reserva(id),
+                viagem_id TEXT NOT NULL,
+                numero INTEGER NOT NULL,
+                ativo INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (reserva_id, numero)
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS assento_com_reserva_ativa
+                ON assentos_reservados (viagem_id, numero) WHERE ativo = 1;
+            CREATE TRIGGER IF NOT EXISTS liberar_assentos_ao_cancelar
+            AFTER UPDATE OF status ON intencoes_reserva
+            WHEN NEW.status = 'cancelada' AND OLD.status <> NEW.status
+            BEGIN
+                UPDATE assentos_reservados SET ativo = 0 WHERE reserva_id = NEW.id;
+            END;
             CREATE TABLE IF NOT EXISTS demandas_viagem (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 destino TEXT NOT NULL,
@@ -176,23 +191,69 @@ def inserir_intencao(
     Insere uma intenção de reserva e retorna seu ID.
     Recebe o ID interno do cliente, não o identificador do Telegram.
     """
+    with closing(conectar()) as conexao, conexao:
+        return _inserir_intencao(
+            conexao, cliente_id, viagem_id, quantidade_passagens, preferencia_assento
+        )
+
+
+def _inserir_intencao(conexao, cliente_id, viagem_id, quantidade, preferencia_assento):
+    cursor = conexao.execute("""
+        INSERT INTO intencoes_reserva (
+            cliente_id, viagem_id, quantidade_passagens, preferencia_assento
+        ) VALUES (?, ?, ?, ?)
+    """, (cliente_id, viagem_id, quantidade, preferencia_assento))
+    return cursor.lastrowid
+
+
+def reservar_assentos(
+    cliente_id: int,
+    viagem_id: str,
+    quantidade: int,
+    preferencia_assento: str,
+    candidatos: list[int]
+) -> tuple[int, list[int]]:
+    with closing(conectar()) as conexao, conexao:
+        conexao.execute("BEGIN IMMEDIATE")
+        ocupados = {
+            linha["numero"] for linha in conexao.execute("""
+                SELECT numero FROM assentos_reservados
+                WHERE viagem_id = ? AND ativo = 1
+            """, (viagem_id,))
+        }
+        livres = [numero for numero in candidatos if numero not in ocupados]
+        if quantidade > len(livres):
+            raise ValueError(
+                "A quantidade solicitada excede os assentos livres "
+                f"(disponíveis: {len(livres)})."
+            )
+
+        numeros = livres[:quantidade]
+        reserva_id = _inserir_intencao(
+            conexao, cliente_id, viagem_id, quantidade, preferencia_assento
+        )
+        conexao.executemany("""
+            INSERT INTO assentos_reservados (reserva_id, viagem_id, numero)
+            VALUES (?, ?, ?)
+        """, ((reserva_id, viagem_id, numero) for numero in numeros))
+        return reserva_id, numeros
+
+
+def listar_assentos_ocupados() -> set[tuple[str, int]]:
     with closing(conectar()) as conexao:
-        with conexao:
-            cursor = conexao.execute("""
-                INSERT INTO intencoes_reserva (
-                    cliente_id,
-                    viagem_id,
-                    quantidade_passagens,
-                    preferencia_assento
-                )
-                VALUES (?, ?, ?, ?)
-            """, (
-                cliente_id,
-                viagem_id,
-                quantidade_passagens,
-                preferencia_assento
-            ))
-            return cursor.lastrowid
+        return {
+            (linha["viagem_id"], linha["numero"])
+            for linha in conexao.execute("""
+                SELECT viagem_id, numero FROM assentos_reservados WHERE ativo = 1
+            """)
+        }
+
+
+def _dados_reserva(linha) -> dict:
+    dados = dict(linha)
+    numeros = dados.pop("numeros_assentos")
+    dados["assentos"] = [int(numero) for numero in numeros.split(",")] if numeros else []
+    return dados
 
 
 def obter_intencao(
@@ -211,13 +272,15 @@ def obter_intencao(
                 quantidade_passagens,
                 preferencia_assento,
                 status,
-                criado_em
+                criado_em,
+                (SELECT GROUP_CONCAT(numero) FROM assentos_reservados
+                 WHERE reserva_id = intencoes_reserva.id) AS numeros_assentos
             FROM intencoes_reserva
             WHERE id = ?
               AND cliente_id = ?
         """, (intencao_id, cliente_id))
         intencao = resultado.fetchone()
-        return dict(intencao) if intencao else None
+        return _dados_reserva(intencao) if intencao else None
 
 
 def listar_intencoes_cliente(cliente_id: int) -> list:
@@ -233,24 +296,28 @@ def listar_intencoes_cliente(cliente_id: int) -> list:
                 quantidade_passagens,
                 preferencia_assento,
                 status,
-                criado_em
+                criado_em,
+                (SELECT GROUP_CONCAT(numero) FROM assentos_reservados
+                 WHERE reserva_id = intencoes_reserva.id) AS numeros_assentos
             FROM intencoes_reserva
             WHERE cliente_id = ?
             ORDER BY criado_em DESC
         """, (cliente_id,))
-        return [dict(intencao) for intencao in resultado.fetchall()]
+        return [_dados_reserva(intencao) for intencao in resultado.fetchall()]
 
 def listar_intencoes_administracao() -> list[dict]:
     with closing(conectar()) as conexao:
         resultado = conexao.execute("""
             SELECT i.id, i.viagem_id, i.quantidade_passagens,
                    i.preferencia_assento, i.status, i.criado_em,
-                   c.id AS cliente_id, c.nome_telegram AS cliente
+                   c.id AS cliente_id, c.nome_telegram AS cliente,
+                   (SELECT GROUP_CONCAT(numero) FROM assentos_reservados
+                    WHERE reserva_id = i.id) AS numeros_assentos
             FROM intencoes_reserva AS i
             JOIN clientes AS c ON c.id = i.cliente_id
             ORDER BY i.id DESC
         """)
-        return [dict(intencao) for intencao in resultado.fetchall()]
+        return [_dados_reserva(intencao) for intencao in resultado.fetchall()]
 
 
 def atualizar_intencao_pendente(intencao_id: int, status: str) -> bool | None:
@@ -260,13 +327,18 @@ def atualizar_intencao_pendente(intencao_id: int, status: str) -> bool | None:
             UPDATE intencoes_reserva
             SET status = ?
             WHERE id = ? AND status = 'pendente'
-        """, (status, intencao_id))
+              AND (? <> 'concluida' OR EXISTS (
+                  SELECT 1 FROM assentos_reservados WHERE reserva_id = ? AND ativo = 1
+              ))
+        """, (status, intencao_id, status, intencao_id))
         if resultado.rowcount:
             return True
 
         existente = conexao.execute(
-            "SELECT 1 FROM intencoes_reserva WHERE id = ?", (intencao_id,)
+            "SELECT status FROM intencoes_reserva WHERE id = ?", (intencao_id,)
         ).fetchone()
+        if existente and existente["status"] == "pendente":
+            raise ValueError("Esta reserva antiga ainda não tem assentos atribuídos.")
         return False if existente else None
 
 
