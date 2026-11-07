@@ -73,8 +73,8 @@ FERRAMENTAS = [
         "function": {
             "name": "registrar_intencao",
             "description": (
-                "Registra uma intenção de reserva para uma viagem "
-                "disponível. Não realiza reserva definitiva."
+                "Separa assentos e registra uma reserva pendente de confirmação "
+                "pela agência. Exige telefone cadastrado."
             ),
             "parameters": {
                 "type": "object",
@@ -106,7 +106,7 @@ FERRAMENTAS = [
         "function": {
             "name": "consultar_intencoes",
             "description": (
-                "Consulta as intenções de reserva do cliente "
+                "Consulta as reservas do cliente "
                 "autenticado. Não recebe identificadores de clientes."
             ),
             "parameters": {
@@ -121,7 +121,7 @@ FERRAMENTAS = [
         "function": {
             "name": "cancelar_intencao",
             "description": (
-                "Cancela uma intenção de reserva pertencente "
+                "Cancela uma reserva pendente pertencente "
                 "ao cliente autenticado."
             ),
             "parameters": {
@@ -131,7 +131,7 @@ FERRAMENTAS = [
                         "type": "integer",
                         "minimum": 1,
                         "description": (
-                            "Identificador da intenção que o cliente "
+                            "Identificador da reserva que o cliente "
                             "deseja cancelar."
                         )
                     }
@@ -233,12 +233,14 @@ def executar_ferramenta(
         argumentos = _obter_argumentos(argumentos)
 
         if nome == "listar_viagens":
-            resultado = viagens.listar_viagens()
+            resultado = viagens.com_disponibilidade_atual(viagens.listar_viagens())
 
         elif nome == "buscar_viagens":
-            resultado = viagens.buscar_viagens(
-                termo=argumentos.get("termo"),
-                categoria=argumentos.get("categoria")
+            resultado = viagens.com_disponibilidade_atual(
+                viagens.buscar_viagens(
+                    termo=argumentos.get("termo"),
+                    categoria=argumentos.get("categoria")
+                )
             )
 
         elif nome == "atualizar_telefone":

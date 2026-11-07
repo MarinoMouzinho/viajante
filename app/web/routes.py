@@ -1,6 +1,7 @@
 from flask import Blueprint, current_app, jsonify, render_template, request
 from app.agent import memoria
 from app.agent.atividade_autonoma import executar_agente
+from app.services import viagens
 from app.web import simulador
 
 web = Blueprint("web", __name__)
@@ -8,6 +9,13 @@ web = Blueprint("web", __name__)
 @web.route("/")
 def index():
     return render_template("index.html")
+
+
+@web.get("/api/viagens")
+def obter_viagens():
+    resposta = jsonify(viagens=viagens.com_disponibilidade_atual(viagens.carregar_viagens()))
+    resposta.cache_control.no_store = True
+    return resposta
 
 @web.route("/api/sessoes", methods=["GET"])
 def obter_sessoes():

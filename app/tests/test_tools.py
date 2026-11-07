@@ -29,7 +29,7 @@ def test_ferramentas_nao_expoem_identidade():
         assert "cliente_id" not in propriedades
 
 
-def test_listar_viagens(monkeypatch):
+def test_listar_viagens(monkeypatch, banco_teste):
     viagens_teste = [
         {"id": "V001", "titulo": "Excursão de teste"}
     ]

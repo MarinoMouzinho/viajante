@@ -2,9 +2,30 @@ import json
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from app.database import repositorios
 
 DIRETORIO_PROJETO = Path(__file__).resolve().parents[2]
 load_dotenv(DIRETORIO_PROJETO / ".env")
+
+
+def com_disponibilidade_atual(catalogo: list) -> list:
+    ocupados = repositorios.listar_assentos_ocupados() if catalogo else set()
+    return [
+        {
+            **viagem,
+            "assentos": [
+                {**assento, "situacao": "reservado"}
+                if isinstance(assento, dict)
+                and type(assento.get("numero")) is int
+                and assento.get("situacao") == "livre"
+                and (viagem["id"], assento["numero"]) in ocupados
+                else assento
+                for assento in viagem["assentos"]
+            ]
+        }
+        if isinstance(viagem.get("assentos"), list) else viagem
+        for viagem in catalogo
+    ]
 
 def obter_caminho_viagens() -> Path:
     """

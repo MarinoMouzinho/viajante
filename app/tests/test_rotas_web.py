@@ -204,9 +204,19 @@ def test_execucao_e_intencao_no_painel(cliente_web, monkeypatch, status):
     [intencao] = cliente_web.get(admin_url).get_json()["intencoes"]
     assert intencao["status"] == "pendente"
     assert intencao["cliente"] == sessao["cliente"]
+    [numero] = intencao["assentos"]
+
+    def situacao_assento():
+        catalogo = cliente_web.get("/api/viagens").get_json()["viagens"]
+        viagem = next(item for item in catalogo if item["id"] == intencao["viagem_id"])
+        return next(assento["situacao"] for assento in viagem["assentos"]
+                    if assento["numero"] == numero)
+
+    assert situacao_assento() == "reservado"
     intencao_url = f"{admin_url}/{intencao['id']}"
     assert cliente_web.patch(intencao_url, json={"status": status}).status_code == 200
     assert cliente_web.patch(intencao_url, json={"status": status}).status_code == 409
+    assert situacao_assento() == ("livre" if status == "cancelada" else "reservado")
 
     cliente_web.post(f"/api/sessoes/{sessao['id']}/limpar")
     assert cliente_web.get(mensagens_url).get_json()["execucoes"] == []

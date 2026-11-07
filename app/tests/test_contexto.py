@@ -13,7 +13,7 @@ def test_obter_contexto_sistema():
     assert isinstance(contexto, str)
     assert "Você é o Viajante" in contexto
     assert "português brasileiro" in contexto
-    assert "intenções de reserva" in contexto
+    assert "reserva pendente de confirmação" in contexto
 
 
 def test_adicionar_informacoes_agencia():
