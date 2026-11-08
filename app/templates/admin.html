@@ -14,7 +14,7 @@
                 <span class="title-icon" aria-hidden="true">✈&#xFE0E;</span>
                 <div>
                     <h1>Administração</h1>
-                    <p>Intenções de reserva do Viajante</p>
+                    <p>Reservas do Viajante</p>
                 </div>
             </div>
         </header>
@@ -25,13 +25,13 @@
 
         <section class="debug-panel admin-panel" aria-labelledby="intentTitle">
             <header class="panel-header admin-toolbar">
-                <h2 id="intentTitle">Intenções no banco</h2>
+                <h2 id="intentTitle">Reservas no banco</h2>
                 <div class="chat-header-actions">
                     <label for="intentFilter">Estado</label>
                     <select id="intentFilter">
                         <option value="">Todas</option>
                         <option value="pendente">Pendentes</option>
-                        <option value="concluida">Concluídas</option>
+                        <option value="concluida">Confirmadas</option>
                         <option value="cancelada">Canceladas</option>
                     </select>
                     <button type="button" id="refreshIntents">Atualizar</button>
@@ -45,7 +45,8 @@
                             <th scope="col">Cliente</th>
                             <th scope="col">Viagem</th>
                             <th scope="col">Passagens</th>
-                            <th scope="col">Assento</th>
+                            <th scope="col">Preferência</th>
+                            <th scope="col">Assentos</th>
                             <th scope="col">Criada em</th>
                             <th scope="col">Estado</th>
                             <th scope="col">Ações</th>
@@ -54,7 +55,7 @@
                     <tbody id="intentRows"></tbody>
                 </table>
             </div>
-            <p id="intentStatus" class="admin-feedback" role="status">Carregando intenções…</p>
+            <p id="intentStatus" class="admin-feedback" role="status">Carregando reservas…</p>
         </section>
     </main>
 </body>

@@ -39,13 +39,16 @@ def atualizar_intencao(intencao_id):
     dados = request.get_json(silent=True)
     status = dados.get("status") if isinstance(dados, dict) else None
     if status not in ("concluida", "cancelada"):
-        return jsonify(erro="Escolha concluir ou cancelar a intenção."), 400
+        return jsonify(erro="Escolha confirmar ou cancelar a reserva."), 400
     if not 1 <= intencao_id <= 2**63 - 1:
-        return jsonify(erro="Intenção não encontrada."), 404
+        return jsonify(erro="Reserva não encontrada."), 404
 
-    atualizado = repositorios.atualizar_intencao_pendente(intencao_id, status)
+    try:
+        atualizado = repositorios.atualizar_intencao_pendente(intencao_id, status)
+    except ValueError as erro:
+        return jsonify(erro=str(erro)), 409
     if atualizado is None:
-        return jsonify(erro="Intenção não encontrada."), 404
+        return jsonify(erro="Reserva não encontrada."), 404
     if not atualizado:
-        return jsonify(erro="Esta intenção já foi processada."), 409
+        return jsonify(erro="Esta reserva já foi processada."), 409
     return jsonify(status=status)

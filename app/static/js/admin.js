@@ -2,7 +2,7 @@ const linhas = document.getElementById("intentRows");
 const filtro = document.getElementById("intentFilter");
 const atualizar = document.getElementById("refreshIntents");
 const feedback = document.getElementById("intentStatus");
-const rotulos = {pendente: "Pendente", concluida: "Concluída", cancelada: "Cancelada"};
+const rotulos = {pendente: "Pendente", concluida: "Confirmada", cancelada: "Cancelada"};
 const formatoData = new Intl.DateTimeFormat("pt-BR", {dateStyle: "short", timeStyle: "short"});
 
 let intencoes = [];
@@ -15,7 +15,7 @@ async function requisicao(url, opcoes) {
     const resposta = await fetch(url, opcoes);
     const dados = await resposta.json().catch(() => ({}));
     if (!resposta.ok) {
-        throw new Error(dados.erro || "Não foi possível acessar as intenções.");
+        throw new Error(dados.erro || "Não foi possível acessar as reservas.");
     }
     return dados;
 }
@@ -24,7 +24,7 @@ function botaoAcao(intencao, status, texto) {
     const botao = document.createElement("button");
     botao.type = "button";
     botao.textContent = texto;
-    botao.setAttribute("aria-label", `${texto} intenção ${intencao.id}`);
+    botao.setAttribute("aria-label", `${texto} reserva ${intencao.id}`);
     botao.addEventListener("click", () => alterarEstado(intencao.id, status, texto));
     return botao;
 }
@@ -42,6 +42,7 @@ function renderizarIntencoes() {
             intencao.viagem_id,
             intencao.quantidade_passagens,
             intencao.preferencia_assento,
+            intencao.assentos.join(", ") || "—",
             Number.isNaN(data.getTime()) ? intencao.criado_em : formatoData.format(data),
             rotulos[intencao.status]
         ];
@@ -53,10 +54,10 @@ function renderizarIntencoes() {
         const acoes = linha.insertCell();
         acoes.className = "admin-actions";
         if (intencao.status === "pendente") {
-            acoes.append(
-                botaoAcao(intencao, "concluida", "Concluir"),
-                botaoAcao(intencao, "cancelada", "Cancelar")
-            );
+            if (intencao.assentos.length) {
+                acoes.append(botaoAcao(intencao, "concluida", "Confirmar"));
+            }
+            acoes.append(botaoAcao(intencao, "cancelada", "Cancelar"));
         } else {
             acoes.textContent = "—";
         }
@@ -64,8 +65,8 @@ function renderizarIntencoes() {
 
     if (!visiveis.length) {
         const celula = linhas.insertRow().insertCell();
-        celula.colSpan = 8;
-        celula.textContent = "Nenhuma intenção neste filtro.";
+        celula.colSpan = 9;
+        celula.textContent = "Nenhuma reserva neste filtro.";
     }
 }
 
@@ -87,7 +88,7 @@ async function carregarIntencoes() {
             renderizarIntencoes();
         }
         const total = intencoes.length;
-        feedback.textContent = total === 1 ? "1 intenção no banco." : `${total} intenções no banco.`;
+        feedback.textContent = total === 1 ? "1 reserva no banco." : `${total} reservas no banco.`;
     } catch (erro) {
         if (versaoConsulta === versao) {
             feedback.textContent = erro.message;
@@ -100,7 +101,7 @@ async function carregarIntencoes() {
 }
 
 async function alterarEstado(id, status, acao) {
-    if (alterando || !confirm(`${acao} a intenção #${id}?`)) {
+    if (alterando || !confirm(`${acao} a reserva #${id}?`)) {
         return;
     }
     alterando = true;
@@ -116,7 +117,7 @@ async function alterarEstado(id, status, acao) {
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({status})
         });
-        mensagem = `Intenção #${id} ${rotulos[status].toLowerCase()}.`;
+        mensagem = `Reserva #${id} ${rotulos[status].toLowerCase()}.`;
     } catch (erro) {
         mensagem = erro.message;
     } finally {
