@@ -11,6 +11,7 @@ def test_ferramentas_definidas():
     }
 
     assert nomes == {
+        "consultar_documentacao",
         "listar_viagens",
         "buscar_viagens",
         "atualizar_telefone",
@@ -27,6 +28,32 @@ def test_ferramentas_nao_expoem_identidade():
 
         assert "telegram_chat_id" not in propriedades
         assert "cliente_id" not in propriedades
+
+
+@pytest.mark.parametrize(("pergunta", "arquivo", "secao"), [
+    ("Qual o limite de bagagem de mao?", "02-politica-de-bagagem.md", "Franquia Gratuita"),
+    ("Qual o prazo de reembolso?", "03-politica-de-reembolso-e-cancelamento.md", "Prazos de Reembolso"),
+    ("Qual o horario de atendimento?", "01-informacoes-institucionais.md", "Horário de Atendimento"),
+])
+def test_consultar_documentacao_retorna_secao_com_fonte(pergunta, arquivo, secao):
+    resultado = tools.executar_ferramenta("consultar_documentacao", {"pergunta": pergunta})
+
+    assert resultado["sucesso"] is True
+    assert 1 <= len(resultado["dados"]) <= 3
+    assert any(
+        trecho["arquivo"] == arquivo and secao in trecho["secao"]
+        and trecho["documento"] and trecho["trecho"]
+        for trecho in resultado["dados"]
+    )
+
+
+def test_consultar_documentacao_sem_correspondencia():
+    resultado = tools.executar_ferramenta(
+        "consultar_documentacao", {"pergunta": "Qual é a altitude de Saturno?"}
+    )
+
+    assert resultado == {"sucesso": True, "dados": []}
+    assert tools.executar_ferramenta("consultar_documentacao", {})["sucesso"] is False
 
 
 def test_listar_viagens(monkeypatch, banco_teste):

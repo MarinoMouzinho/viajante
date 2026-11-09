@@ -48,5 +48,10 @@ e cancelados.
 O arquivo de viagens fornece o catálogo inicial. `GET /api/viagens` retorna
 o mesmo catálogo em JSON com as reservas do SQLite aplicadas à disponibilidade.
 
+A ferramenta `consultar_documentacao` pesquisa os arquivos Markdown de
+`app/data/knowledge/` por seção. Para adicionar ou atualizar políticas da
+agência, edite os arquivos nessa pasta. A ferramenta lê as versões atuais a
+cada consulta e devolve até três trechos com o documento e a seção de origem.
+
 O painel administrativo é para uso local e restringe o acesso à interface
 de loopback. Ele não usa autenticação de usuários.

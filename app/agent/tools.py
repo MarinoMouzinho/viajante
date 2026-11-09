@@ -1,7 +1,27 @@
 import json
-from app.services import clientes, demandas, intencoes, viagens
+from app.services import clientes, demandas, documentacao, intencoes, viagens
 
 FERRAMENTAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "consultar_documentacao",
+            "description": (
+                "Busca trechos com fonte nas políticas e informações da agência, "
+                "como regras de bagagem, reembolso, embarque e canais de atendimento."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "pergunta": {
+                        "type": "string",
+                        "description": "Dúvida do cliente sobre a documentação da agência."
+                    }
+                },
+                "required": ["pergunta"]
+            }
+        }
+    },
     {
         "type": "function",
         "function": {
@@ -232,7 +252,10 @@ def executar_ferramenta(
     try:
         argumentos = _obter_argumentos(argumentos)
 
-        if nome == "listar_viagens":
+        if nome == "consultar_documentacao":
+            resultado = documentacao.consultar_documentacao(argumentos.get("pergunta"))
+
+        elif nome == "listar_viagens":
             resultado = viagens.com_disponibilidade_atual(viagens.listar_viagens())
 
         elif nome == "buscar_viagens":
