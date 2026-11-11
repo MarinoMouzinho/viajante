@@ -147,7 +147,8 @@ def enviar_mensagem(sessao_id):
                 "mensagem": mensagem.strip(),
                 "iteracoes": resultado["iteracoes"],
                 "acoes": resultado.get("acoes", []),
-                "limite_atingido": resultado.get("limite_atingido", False)
+                "limite_atingido": resultado.get("limite_atingido", False),
+                "metricas": resultado.get("metricas")
             }
             sessao["execucoes"].append(execucao)
 
@@ -156,7 +157,8 @@ def enviar_mensagem(sessao_id):
             "resposta": resultado["resposta"],
             "iteracoes": execucao["iteracoes"],
             "acoes": execucao["acoes"],
-            "limite_atingido": execucao["limite_atingido"]
+            "limite_atingido": execucao["limite_atingido"],
+            "metricas": execucao["metricas"]
         })
 
     except LookupError as erro:

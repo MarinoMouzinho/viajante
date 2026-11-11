@@ -55,3 +55,51 @@ cada consulta e devolve até três trechos com o documento e a seção de origem
 
 O painel administrativo é para uso local e restringe o acesso à interface
 de loopback. Ele não usa autenticação de usuários.
+
+## Avaliação da Sprint 03
+
+Os detalhes de execução do simulador mostram, por turno, tokens de entrada e
+saída, quantidade de chamadas ao modelo e às ferramentas e duração total e
+das chamadas à LLM. Os tokens são somados a partir dos valores retornados pela
+Groq. Quando falta o uso de alguma chamada, o total de tokens aparece como
+indisponível. A duração total mede a execução do agente, da primeira chamada
+até a resposta, e a duração das chamadas inclui o tempo de rede observado
+pelo cliente. A contagem considera chamadas lógicas à SDK e o tempo inclui
+eventuais tentativas automáticas da própria SDK. Cenários interrompidos por
+erro são registrados separadamente e não entram nas medianas de sucesso.
+
+Para medir a linha de base do agente único com chamadas reais à Groq, configure
+o `.env` e execute:
+
+```bash
+python -m scripts.avaliar_agente --repeticoes 3 > /tmp/viajante-baseline.json
+```
+
+Use `--cenario rag_bagagem` para rodar apenas esse caso. Cada cenário usa um
+catálogo fictício e um SQLite temporário. No benchmark, cada chamada tem
+limite de 15 segundos (`--timeout`) e as retentativas da SDK estão desativadas.
+O JSON inclui métricas por cenário,
+medianas, falhas, ferramentas utilizadas, verificação das reservas gravadas,
+respostas para revisão e as fontes recuperadas pela busca. Revise as respostas
+para verificar a exatidão das citações, a orientação ao cliente e se o agente
+evitou prometer uma reserva confirmada. A versão com contexto reduzido deverá
+rodar com os mesmos cenários e o mesmo modelo.
+
+### Primeira rodada com a Groq
+
+Com `openai/gpt-oss-20b` e uma execução por cenário, os sete cenários
+retornaram uma resposta. A mediana por turno foi de **17,49 s**, **3.798
+tokens de entrada**, **215 de saída**, **duas chamadas ao modelo** e **uma
+chamada a ferramenta**. A primeira rodada usou as retentativas padrão da
+SDK. Uma execução adicional de bagagem, com retentativas desativadas,
+levou **0,99 s**. A amostra é exploratória e ainda não permite atribuir
+a diferença a uma causa nem estimar p95.
+
+- O SQLite ficou no estado esperado em seis dos sete cenários. Na reserva
+  válida, o agente pediu o telefone já cadastrado e não tentou registrar
+  a reserva.
+- Nos casos de bagagem e reembolso, a recuperação retornou as seções
+  esperadas. A resposta sobre bagagem citou a seção. A de reembolso usou
+  o dado encontrado, mas omitiu a seção.
+- Na pergunta sobre cães-guia, o agente informou que os trechos
+  recuperados não esclareciam a política da agência.

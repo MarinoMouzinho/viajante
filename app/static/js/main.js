@@ -298,6 +298,15 @@ function mostrarDetalhesExecucao(execucao) {
     const iteracoes = execucao.iteracoes === 1 ? "1 iteração" : `${execucao.iteracoes} iterações`;
     const resumo = execucao.limite_atingido ? `${iteracoes} · Limite atingido` : iteracoes;
     executionDetails.replaceChildren(criarTexto("p", resumo, "execution-summary"));
+    if (execucao.metricas) {
+        const dados = execucao.metricas;
+        const numero = valor => valor?.toLocaleString("pt-BR") ?? "—";
+        executionDetails.append(
+            criarTexto("p", `Tempo total: ${numero(dados.tempo_total_ms)} ms · LLM: ${numero(dados.tempo_llm_ms)} ms`, "execution-summary"),
+            criarTexto("p", `Tokens: ${numero(dados.tokens_entrada)} de entrada · ${numero(dados.tokens_saida)} de saída`, "execution-summary"),
+            criarTexto("p", `Chamadas: ${numero(dados.chamadas_llm)} à LLM · ${numero(dados.chamadas_ferramentas)} a ferramentas`, "execution-summary")
+        );
+    }
 
     if (!execucao.acoes.length) {
         executionDetails.append(criarTexto("p", "Nenhuma ferramenta foi chamada.", "empty-details"));

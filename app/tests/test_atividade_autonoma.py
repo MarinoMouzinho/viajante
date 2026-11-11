@@ -63,6 +63,8 @@ def test_resposta_sem_ferramentas(monkeypatch):
     assert resultado["iteracoes"] == 0
     assert resultado["historico"][0]["role"] == "system"
     assert resultado["historico"][1]["role"] == "user"
+    assert resultado["metricas"]["tokens_entrada"] is None
+    assert resultado["metricas"]["chamadas_llm"] == 1
 
 
 def test_execucao_de_ferramenta(monkeypatch):
@@ -82,6 +84,8 @@ def test_execucao_de_ferramenta(monkeypatch):
 
     chamadas_modelo = []
     chamadas_ferramenta = []
+    respostas[0].usage = SimpleNamespace(prompt_tokens=100, completion_tokens=16)
+    respostas[1].usage = SimpleNamespace(prompt_tokens=135, completion_tokens=20)
 
     def gerar_resposta(**kwargs):
         chamadas_modelo.append(kwargs)
@@ -125,6 +129,12 @@ def test_execucao_de_ferramenta(monkeypatch):
     )
 
     assert resultado["iteracoes"] == 1
+    metricas = resultado["metricas"]
+    assert metricas["chamadas_llm"] == 2
+    assert metricas["chamadas_ferramentas"] == 1
+    assert metricas["tokens_entrada"] == 235
+    assert metricas["tokens_saida"] == 36
+    assert metricas["tempo_total_ms"] >= metricas["tempo_llm_ms"] >= 0
 
     assert chamadas_ferramenta[0]["nome"] == "listar_viagens"
     assert chamadas_ferramenta[0]["telegram_chat_id"] == "123456789"

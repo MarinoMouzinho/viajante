@@ -1,4 +1,5 @@
 import json
+from time import perf_counter
 
 from app.agent.contexto import criar_mensagem_sistema
 from app.agent.tools import FERRAMENTAS, executar_ferramenta
@@ -47,13 +48,37 @@ def executar_agente(
 
     iteracoes = 0
     acoes = []
+    inicio = perf_counter()
+    chamadas_llm = []
+
+    def metricas():
+        uso_disponivel = all(chamada["tokens_entrada"] is not None
+                             and chamada["tokens_saida"] is not None
+                             for chamada in chamadas_llm)
+        return {
+            "tempo_total_ms": round((perf_counter() - inicio) * 1000, 2),
+            "tempo_llm_ms": round(sum(chamada["tempo_ms"] for chamada in chamadas_llm), 2),
+            "tokens_entrada": sum(c["tokens_entrada"] for c in chamadas_llm) if uso_disponivel else None,
+            "tokens_saida": sum(c["tokens_saida"] for c in chamadas_llm) if uso_disponivel else None,
+            "chamadas_llm": len(chamadas_llm),
+            "chamadas_ferramentas": len(acoes),
+            "detalhes_llm": chamadas_llm
+        }
 
     for rodada in range(max_iteracoes + 1):
 
+        inicio_llm = perf_counter()
         resposta = gerar_resposta(
             mensagens=mensagens,
             ferramentas=FERRAMENTAS
         )
+        duracao_llm = (perf_counter() - inicio_llm) * 1000
+        uso = getattr(resposta, "usage", None)
+        chamadas_llm.append({
+            "tempo_ms": duracao_llm,
+            "tokens_entrada": getattr(uso, "prompt_tokens", None),
+            "tokens_saida": getattr(uso, "completion_tokens", None)
+        })
 
         mensagem_assistente = resposta.choices[0].message
 
@@ -71,7 +96,8 @@ def executar_agente(
                 "resposta": conteudo or "",
                 "historico": mensagens,
                 "iteracoes": iteracoes,
-                "acoes": acoes
+                "acoes": acoes,
+                "metricas": metricas()
             }
 
         if rodada == max_iteracoes:
@@ -85,7 +111,8 @@ def executar_agente(
                 "historico": mensagens,
                 "iteracoes": iteracoes,
                 "limite_atingido": True,
-                "acoes": acoes
+                "acoes": acoes,
+                "metricas": metricas()
             }
 
         mensagens.append(mensagem_assistente)
@@ -137,5 +164,6 @@ def executar_agente(
         "historico": mensagens,
         "iteracoes": iteracoes,
         "limite_atingido": True,
-        "acoes": acoes
+        "acoes": acoes,
+        "metricas": metricas()
     }
