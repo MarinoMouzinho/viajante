@@ -331,3 +331,49 @@ def test_rejeitar_limite_invalido():
             telegram_chat_id="123456789",
             max_iteracoes=0
         )
+
+
+def test_contexto_reduzido_preserva_turnos_completos_e_historico(monkeypatch):
+    sistema = {"role": "system", "content": "Instruções"}
+    historico = [sistema]
+    for indice in range(3):
+        historico.extend([
+            {"role": "user", "content": f"Pergunta {indice}"},
+            {"role": "assistant", "tool_calls": [
+                criar_chamada_ferramenta("listar_viagens", "{}", f"call_{indice}")
+            ]},
+            {"role": "tool", "tool_call_id": f"call_{indice}", "content": "{}"},
+            {"role": "assistant", "content": f"Resposta {indice}"}
+        ])
+
+    chamadas = []
+
+    def responder(**kwargs):
+        chamadas.append(kwargs)
+        return criar_resposta(conteudo="Consultei a política de bagagem.")
+
+    monkeypatch.setattr(atividade_autonoma, "gerar_resposta", responder)
+    resultado = atividade_autonoma.executar_agente(
+        "Qual é o limite de bagagem?", "123", historico,
+        telefone_cadastrado=True, modo_reduzido=True
+    )
+
+    [entrada] = chamadas
+    mensagens = entrada["mensagens"]
+    assert "telefone cadastrado" in mensagens[0]["content"]
+    assert mensagens[1:-1] == historico[5:]
+    assert resultado["historico"][:len(historico)] == historico
+    assert [item["function"]["name"] for item in entrada["ferramentas"]] == [
+        "consultar_documentacao"
+    ]
+
+
+def test_contexto_reduzido_mantem_ferramentas_em_pedido_ambiguo(monkeypatch):
+    def responder(mensagens, ferramentas):
+        assert ferramentas == atividade_autonoma.FERRAMENTAS
+        return criar_resposta(conteudo="Posso ajudar.")
+
+    monkeypatch.setattr(atividade_autonoma, "gerar_resposta", responder)
+    atividade_autonoma.executar_agente(
+        "E para esse mesmo?", "123", modo_reduzido=True
+    )

@@ -2,6 +2,7 @@ import json
 from time import perf_counter
 
 from app.agent.contexto import criar_mensagem_sistema
+from app.agent.contexto_reduzido import reduzir_historico, selecionar_ferramentas
 from app.agent.tools import FERRAMENTAS, executar_ferramenta
 from app.agent.modelo import gerar_resposta
 
@@ -9,7 +10,10 @@ def executar_agente(
     mensagem: str,
     telegram_chat_id: str,
     historico: list | None = None,
-    max_iteracoes: int = 5
+    max_iteracoes: int = 5,
+    *,
+    telefone_cadastrado: bool | None = None,
+    modo_reduzido: bool = False
 ) -> dict:
     """
     Executa o ciclo do agente Viajante.
@@ -50,6 +54,7 @@ def executar_agente(
     acoes = []
     inicio = perf_counter()
     chamadas_llm = []
+    ferramentas = selecionar_ferramentas(mensagem) if modo_reduzido else FERRAMENTAS
 
     def metricas():
         uso_disponivel = all(chamada["tokens_entrada"] is not None
@@ -67,10 +72,19 @@ def executar_agente(
 
     for rodada in range(max_iteracoes + 1):
 
+        entrada = reduzir_historico(mensagens) if modo_reduzido else mensagens
+        if telefone_cadastrado is not None:
+            situacao = (
+                "O cliente já tem telefone cadastrado. Prossiga sem pedir o número novamente."
+                if telefone_cadastrado
+                else "O cliente ainda não tem telefone cadastrado. Solicite-o somente se necessário."
+            )
+            sistema = {**entrada[0], "content": f"{entrada[0]['content']}\n\n{situacao}"}
+            entrada = [sistema, *entrada[1:]]
         inicio_llm = perf_counter()
         resposta = gerar_resposta(
-            mensagens=mensagens,
-            ferramentas=FERRAMENTAS
+            mensagens=entrada,
+            ferramentas=ferramentas
         )
         duracao_llm = (perf_counter() - inicio_llm) * 1000
         uso = getattr(resposta, "usage", None)
@@ -128,6 +142,8 @@ def executar_agente(
                 argumentos=argumentos,
                 telegram_chat_id=telegram_chat_id
             )
+            if nome_ferramenta == "atualizar_telefone" and resultado["sucesso"]:
+                telefone_cadastrado = True
 
             argumentos_registrados = argumentos
             if isinstance(argumentos, str):

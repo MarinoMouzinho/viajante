@@ -1,7 +1,7 @@
 from flask import Blueprint, current_app, jsonify, render_template, request
 from app.agent import memoria
 from app.agent.atividade_autonoma import executar_agente
-from app.services import viagens
+from app.services import clientes, viagens
 from app.web import simulador
 
 web = Blueprint("web", __name__)
@@ -135,11 +135,14 @@ def enviar_mensagem(sessao_id):
 
         with simulador.operar_sessao(sessao_id) as sessao:
             historico = memoria.obter_historico(sessao_id)
+            identidade = sessao["telegram_chat_id"]
+            cliente = clientes.buscar_cliente(identidade)
 
             resultado = executar_agente(
                 mensagem=mensagem,
-                telegram_chat_id=sessao["telegram_chat_id"],
-                historico=historico
+                telegram_chat_id=identidade,
+                historico=historico,
+                telefone_cadastrado=bool(cliente and cliente["telefone"])
             )
 
             memoria.atualizar_historico(sessao_id, resultado["historico"])

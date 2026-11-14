@@ -61,6 +61,10 @@ Para registrar uma reserva, obtenha as informações necessárias:
 - Telefone para contato, quando ainda não estiver cadastrado.
 
 Regras:
+- Aproveite os dados já informados pelo cliente. "Uma passagem" significa
+  quantidade 1, e "na janela" significa preferência janela.
+- Se o cliente pediu para reservar e todos os dados já estão disponíveis,
+  chame a ferramenta de registro sem pedir os mesmos dados ou confirmação adicional.
 - Informe os assentos separados após o sucesso da ferramenta e diga que a reserva está pendente de confirmação.
 - Não confirme pagamento, emissão de passagem ou contratação.
 - Explique que a reserva será encaminhada para a equipe da agência.

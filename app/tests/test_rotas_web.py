@@ -62,8 +62,9 @@ def test_enviar_mensagem_com_sessao_inexistente(cliente_web):
 def test_processar_mensagem_com_agente(cliente_web, monkeypatch):
     sessao = simulador.criar_sessao()
 
-    def agente_simulado(mensagem, telegram_chat_id, historico):
+    def agente_simulado(mensagem, telegram_chat_id, historico, telefone_cadastrado):
         assert mensagem == "Olá!"
+        assert telefone_cadastrado is False
         assert telegram_chat_id.isdigit()
         assert clientes.buscar_cliente(telegram_chat_id)["nome_telegram"] == sessao["cliente"]
 
@@ -107,7 +108,7 @@ def test_processar_mensagem_com_agente(cliente_web, monkeypatch):
 def test_historico_e_salvo_apos_resposta(cliente_web, monkeypatch):
     sessao = simulador.criar_sessao()
 
-    def agente_simulado(mensagem, telegram_chat_id, historico):
+    def agente_simulado(mensagem, telegram_chat_id, historico, telefone_cadastrado):
         return {
             "resposta": "Tudo certo!",
             "historico": [
@@ -161,7 +162,7 @@ def test_execucao_e_intencao_no_painel(cliente_web, monkeypatch, status):
     assert cliente_web.get("/admin").status_code == 200
     assert cliente_web.get(admin_url).get_json()["intencoes"] == []
 
-    def agente_simulado(mensagem, telegram_chat_id, historico):
+    def agente_simulado(mensagem, telegram_chat_id, historico, telefone_cadastrado):
         argumentos = {
             "viagem_id": viagens.listar_viagens()[0]["id"],
             "quantidade": 1
