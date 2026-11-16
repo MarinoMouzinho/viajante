@@ -78,12 +78,38 @@ python -m scripts.avaliar_agente --repeticoes 3 > /tmp/viajante-baseline.json
 Use `--cenario rag_bagagem` para rodar apenas esse caso. Cada cenário usa um
 catálogo fictício e um SQLite temporário. No benchmark, cada chamada tem
 limite de 15 segundos (`--timeout`) e as retentativas da SDK estão desativadas.
+O benchmark lê os cabeçalhos de cota e pode aguardar antes de enviar a
+próxima chamada se restarem menos de 4.000 tokens (`--margem-tokens`).
+Em caso de HTTP 429, respeita `retry-after` e tenta novamente a requisição
+da LLM até duas vezes. A espera é limitada a 60 segundos por chamada
+(`--max-espera`), e o cenário não é reiniciado. Se ainda houver 429, a
+rodada encerra com o que já foi medido.
+
+As métricas do benchmark separam a espera por cota da latência. O campo
+`tempo_total_com_espera_ms` registra o tempo percebido, incluindo a espera.
 O JSON inclui métricas por cenário,
 medianas, falhas, ferramentas utilizadas, verificação das reservas gravadas,
 respostas para revisão e as fontes recuperadas pela busca. Revise as respostas
 para verificar a exatidão das citações, a orientação ao cliente e se o agente
-evitou prometer uma reserva confirmada. A versão com contexto reduzido deverá
-rodar com os mesmos cenários e o mesmo modelo.
+evitou prometer uma reserva confirmada.
+
+Para comparar as duas versões com os mesmos cenários, modelo e limites:
+
+```bash
+python -m scripts.avaliar_agente --versao ambas --repeticoes 2 --timeout 10 --saida /tmp/viajante-comparativo.json
+```
+
+Nas duas versões, o agente recebe apenas a informação de que há ou não
+telefone cadastrado. O simulador usa o agente único. O modo experimental
+envia os três turnos mais recentes, incluindo o atual, e usa regras por
+palavras-chave para reduzir a lista de ferramentas. Pedidos ambíguos
+mantêm a lista completa. O histórico armazenado continua integral.
+
+Cada versão tem seu próprio banco temporário por cenário. O caso
+`varios_turnos` faz quatro perguntas em sequência. As medianas usam o
+último turno de cada cenário, e os turnos anteriores ficam no JSON para
+inspeção. A ordem das versões se inverte entre repetições. A opção
+`--saida` salva o relatório após cada cenário, inclusive em rodadas longas.
 
 ### Primeira rodada com a Groq
 
@@ -103,3 +129,36 @@ a diferença a uma causa nem estimar p95.
   o dado encontrado, mas omitiu a seção.
 - Na pergunta sobre cães-guia, o agente informou que os trechos
   recuperados não esclareciam a política da agência.
+
+### Comparação preliminar
+
+Na primeira tentativa de comparação, o cenário de catálogo completou
+nas duas versões com o mesmo preço. O contexto reduzido usou **3.141**
+tokens de entrada, ante **3.721** do agente único (redução de **15,6%**).
+Os tempos ficaram próximos, em **965 ms** e **976 ms**. Foi uma execução
+por versão. O limite de uso da Groq interrompeu a comparação dos demais
+cenários.
+
+Na revisão da reserva válida, informar a existência do telefone eliminou
+o pedido redundante de contato, mas as duas versões ainda perguntaram
+pela quantidade que já estava na mensagem. Após ajustar as instruções
+para aproveitar esses dados, a Groq registrou a reserva pendente com o
+assento de janela no agente único. A confirmação desse resultado com
+a Groq no modo reduzido precisou aguardar o controle de cota.
+
+### Rodada com controle de cota
+
+A reserva válida foi gravada no SQLite nas duas versões. Cada execução
+fez uma reserva pendente com o assento esperado.
+
+| Versão | Tokens de entrada | Tokens de saída | Tempo sem espera | Espera por cota |
+|---|---:|---:|---:|---:|
+| Agente único | 6.063 | 244 | 1,58 s | 0 s |
+| Contexto reduzido | 6.074 | 329 | 1,57 s | 37,15 s |
+
+O cenário de reserva manteve as ferramentas necessárias para consultar a
+viagem e registrá-la. Nessa amostra, a redução de contexto não trouxe
+economia de tokens. O cenário de catálogo completou no agente único,
+enquanto a Groq recusou a execução no modo reduzido com HTTP 400. A rodada
+completa anterior atingiu o limite de tempo sem emitir o relatório.
+O comparativo entre todos os cenários segue incompleto.
