@@ -2,6 +2,30 @@
 import pytest
 
 from app.agent import tools
+from app.database import repositorios
+from app.services import clientes
+
+
+@pytest.mark.parametrize("ferramenta", ["listar_viagens", "buscar_viagens"])
+def test_consulta_expoe_apenas_assentos_livres(ferramenta, monkeypatch, banco_teste):
+    viagem = {
+        "id": "V001",
+        "assentos": [
+            {"numero": 1, "situacao": "pago"},
+            {"numero": 2, "situacao": "reservado"},
+            {"numero": 3, "situacao": "livre"},
+            {"numero": 4, "situacao": "livre", "posicao": "janela"}
+        ]
+    }
+    cliente = clientes.cadastrar_cliente("123")
+    repositorios.reservar_assentos(cliente["id"], "V001", 1, "indiferente", [3])
+    monkeypatch.setattr(tools.viagens, ferramenta, lambda **_: [viagem])
+
+    resultado = tools.executar_ferramenta(ferramenta, {})
+
+    assert resultado["sucesso"]
+    assert resultado["dados"][0]["assentos"] == [viagem["assentos"][3]]
+    assert len(viagem["assentos"]) == 4
 
 
 def test_ferramentas_definidas():

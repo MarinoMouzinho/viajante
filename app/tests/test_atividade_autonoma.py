@@ -377,3 +377,29 @@ def test_contexto_reduzido_mantem_ferramentas_em_pedido_ambiguo(monkeypatch):
     atividade_autonoma.executar_agente(
         "E para esse mesmo?", "123", modo_reduzido=True
     )
+
+
+def test_formata_tabela_em_lista_na_resposta_e_no_historico(monkeypatch):
+    tabela = (
+        "Assentos disponíveis\n\n"
+        "| Número | Posição |\n"
+        "| ---: | :--- |\n"
+        "| 4 | janela |\n"
+        "| 6 | corredor |\n\n"
+        "Quer reservar?"
+    )
+    monkeypatch.setattr(
+        atividade_autonoma, "gerar_resposta",
+        lambda **_: criar_resposta(conteudo=tabela)
+    )
+
+    resultado = atividade_autonoma.executar_agente("Quais estão livres?", "123")
+
+    esperado = (
+        "Assentos disponíveis\n\n"
+        "- Número: 4 · Posição: janela\n"
+        "- Número: 6 · Posição: corredor\n\n"
+        "Quer reservar?"
+    )
+    assert resultado["resposta"] == esperado
+    assert resultado["historico"][-1]["content"] == esperado

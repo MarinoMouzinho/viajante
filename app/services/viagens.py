@@ -36,6 +36,26 @@ def obter_caminho_viagens() -> Path:
         caminho = DIRETORIO_PROJETO / caminho
     return caminho
 
+
+def com_assentos_livres(catalogo: list) -> list:
+    """Prepara o catálogo para as consultas do agente."""
+    resultado = []
+    for viagem in com_disponibilidade_atual(catalogo):
+        assentos = viagem.get("assentos")
+        if isinstance(assentos, list):
+            viagem = {
+                **viagem,
+                "assentos": [
+                    assento for assento in assentos
+                    if isinstance(assento, dict)
+                    and type(assento.get("numero")) is int
+                    and assento["numero"] > 0
+                    and assento.get("situacao") == "livre"
+                ]
+            }
+        resultado.append(viagem)
+    return resultado
+
 def carregar_viagens() -> list:
     """
     Carrega as viagens cadastradas no JSON. Retorna uma lista de dicionários.

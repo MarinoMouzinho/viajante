@@ -28,7 +28,7 @@ FERRAMENTAS = [
             "name": "listar_viagens",
             "description": (
                 "Lista as viagens atualmente disponíveis na agência, "
-                "incluindo destinos, datas e preços cadastrados."
+                "incluindo destinos, datas, preços e apenas os assentos livres."
             ),
             "parameters": {
                 "type": "object",
@@ -44,7 +44,7 @@ FERRAMENTAS = [
             "description": (
                 "Pesquisa viagens por um termo ou categoria. "
                 "Utilize quando o cliente procurar um destino ou "
-                "tipo específico de viagem."
+                "tipo específico de viagem. Retorna apenas assentos livres."
             ),
             "parameters": {
                 "type": "object",
@@ -256,10 +256,10 @@ def executar_ferramenta(
             resultado = documentacao.consultar_documentacao(argumentos.get("pergunta"))
 
         elif nome == "listar_viagens":
-            resultado = viagens.com_disponibilidade_atual(viagens.listar_viagens())
+            resultado = viagens.com_assentos_livres(viagens.listar_viagens())
 
         elif nome == "buscar_viagens":
-            resultado = viagens.com_disponibilidade_atual(
+            resultado = viagens.com_assentos_livres(
                 viagens.buscar_viagens(
                     termo=argumentos.get("termo"),
                     categoria=argumentos.get("categoria")

@@ -1,10 +1,36 @@
 import json
+import re
 from time import perf_counter
 
 from app.agent.contexto import criar_mensagem_sistema
 from app.agent.contexto_reduzido import reduzir_historico, selecionar_ferramentas
 from app.agent.tools import FERRAMENTAS, executar_ferramenta
 from app.agent.modelo import gerar_resposta
+
+TABELA_MARKDOWN = re.compile(
+    r"(?m)^([^\n]*\|[^\n]*)\n"
+    r"(?=[^\n]*\|)[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*"
+    r"(?=\n|$)((?:\n[^\n]*\|[^\n]*)*)"
+)
+
+
+def _tabelas_em_listas(conteudo: str) -> str:
+    def converter(tabela):
+        titulos = tabela[1].strip().strip("|").split("|")
+        itens = []
+        for linha in tabela[2].strip().splitlines():
+            valores = linha.strip().strip("|").split("|")
+            campos = [
+                f"{titulo.strip()}: {valor.strip()}"
+                for titulo, valor in zip(titulos, valores)
+                if valor.strip()
+            ]
+            if campos:
+                itens.append("- " + " · ".join(campos))
+        return "\n".join(itens) or " · ".join(titulo.strip() for titulo in titulos)
+
+    return TABELA_MARKDOWN.sub(converter, conteudo)
+
 
 def executar_agente(
     mensagem: str,
@@ -99,6 +125,9 @@ def executar_agente(
         mensagem_assistente = mensagem_assistente.model_dump(
             exclude_none=True
         )
+        conteudo = mensagem_assistente.get("content")
+        if conteudo:
+            mensagem_assistente["content"] = _tabelas_em_listas(conteudo)
 
         chamadas = mensagem_assistente.get("tool_calls")
 
@@ -131,7 +160,6 @@ def executar_agente(
 
         mensagens.append(mensagem_assistente)
         iteracoes += 1
-
         for chamada in chamadas:
 
             nome_ferramenta = chamada["function"]["name"]
@@ -171,6 +199,7 @@ def executar_agente(
                 "name": nome_ferramenta,
                 "content": conteudo_resultado
             })
+
 
     return {
         "resposta": (
