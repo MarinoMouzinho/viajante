@@ -1,0 +1,5 @@
+<nav class="session-bar admin-nav" aria-label="Administração">
+    <a href="{{ url_for('web.index') }}">← Simulador</a>
+    <a href="{{ url_for('admin.painel') }}"{% if request.endpoint == 'admin.painel' %} aria-current="page"{% endif %}>Reservas</a>
+    <a href="{{ url_for('admin.painel_chamados') }}"{% if request.endpoint == 'admin.painel_chamados' %} aria-current="page"{% endif %}>Chamados de atendimento</a>
+</nav>

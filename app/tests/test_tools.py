@@ -35,6 +35,7 @@ def test_ferramentas_definidas():
     }
 
     assert nomes == {
+        "abrir_chamado",
         "consultar_documentacao",
         "listar_viagens",
         "buscar_viagens",

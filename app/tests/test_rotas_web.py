@@ -232,3 +232,53 @@ def test_painel_administrativo_restrito_ao_endereco_local(cliente_web):
     assert cliente_web.get(url, environ_overrides={"REMOTE_ADDR": "192.0.2.1"}).status_code == 403
     assert cliente_web.patch(f"{url}/1", json={"status": "pendente"}).status_code == 400
     assert cliente_web.patch(f"{url}/1", json={"status": "concluida"}).status_code == 404
+
+
+def test_atendimento_humano_assume_responde_e_devolve_ao_agente(cliente_web, monkeypatch):
+    from types import SimpleNamespace
+    from app.agent import atividade_autonoma
+
+    sessoes_url = "/api/sessoes"
+    sessao = cliente_web.post(sessoes_url).get_json()["sessao"]
+    base = f"{sessoes_url}/{sessao['id']}"
+    chamadas = []
+
+    def responder(**kwargs):
+        chamadas.append(kwargs)
+        if len(chamadas) == 1:
+            resposta = {"role": "assistant", "tool_calls": [{
+                "id": "chamado", "type": "function", "function": {
+                    "name": "abrir_chamado", "arguments": '{"motivo":"Cliente pediu atendimento humano."}'
+                }
+            }]}
+        else:
+            resposta = {"role": "assistant", "content": "Posso ajudar novamente."}
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+            model_dump=lambda **_: resposta
+        ))])
+
+    monkeypatch.setattr(atividade_autonoma, "gerar_resposta", responder)
+    pedido = cliente_web.post(f"{base}/mensagens", json={"mensagem": "Quero falar com alguém."})
+    assert pedido.status_code == 200
+    assert len(chamadas) == 1
+
+    [chamado] = cliente_web.get("/api/admin/chamados").get_json()["chamados"]
+    assert chamado["estado"] == "aguardando"
+    assert cliente_web.post(f"{base}/chamado").get_json()["id"] == chamado["id"]
+    destino = f"/api/admin/chamados/{chamado['id']}"
+    assert cliente_web.get("/admin/chamados").status_code == 200
+    assert cliente_web.post(f"{base}/limpar").status_code == 409
+    assert cliente_web.post(destino, json={"acao": "responder", "mensagem": "Olá"}).status_code == 409
+    assert cliente_web.post(destino, json={"acao": "assumir"}).status_code == 200
+    assert cliente_web.post(f"{base}/mensagens", json={"mensagem": "Preciso de ajuda."}).status_code == 200
+    assert len(chamadas) == 1
+    assert cliente_web.post(destino, json={"acao": "responder", "mensagem": "Olá, sou da equipe."}).status_code == 200
+
+    historico = cliente_web.get(f"{base}/mensagens").get_json()
+    assert historico["atendimento"]["estado"] == "em_atendimento"
+    assert historico["mensagens"][-1] == {"role": "humano", "content": "Olá, sou da equipe."}
+    assert cliente_web.post(destino, json={"acao": "encerrar"}).status_code == 200
+    assert cliente_web.get(f"{base}/mensagens").get_json()["atendimento"] is None
+    assert cliente_web.post(f"{base}/mensagens", json={"mensagem": "Obrigada."}).status_code == 200
+    assert len(chamadas) == 2
+    assert any(item.get("name") == "atendimento_humano" for item in chamadas[-1]["mensagens"])

@@ -13,17 +13,23 @@ const messageInput = document.getElementById("messageInput");
 const sendMessageButton = document.getElementById("sendMessageButton");
 const executionHistory = document.getElementById("executionHistory");
 const executionDetails = document.getElementById("executionDetails");
+const humanSupportButton = document.getElementById("humanSupportButton");
+const supportStatus = document.getElementById("supportStatus");
 
 let sessoes = [];
 let sessaoAtiva = null;
 let ultimaCarga = 0;
+let atendimentoAtual = null;
+let ultimaConversa = "";
+let consultandoAtendimento = false;
 const sessoesOcupadas = new Set();
 
 function atualizarControles() {
     const bloqueado = !sessaoAtiva || sessoesOcupadas.has(sessaoAtiva);
     messageInput.disabled = bloqueado;
     sendMessageButton.disabled = bloqueado;
-    clearSessionButton.disabled = bloqueado;
+    clearSessionButton.disabled = bloqueado || Boolean(atendimentoAtual);
+    humanSupportButton.disabled = bloqueado || Boolean(atendimentoAtual);
 }
 
 async function requisicao(url, opcoes = {}) {
@@ -251,7 +257,7 @@ function adicionarMensagem(papel, conteudo) {
 
     const identificacao = document.createElement("span");
     identificacao.className = "message-author";
-    identificacao.textContent = papel === "user" ? "Você" : "Viajante";
+    identificacao.textContent = {user: "Você", assistant: "Viajante · IA", humano: "Atendente humano"}[papel];
 
     const texto = document.createElement("p");
     texto.className = "message-text";
@@ -276,10 +282,10 @@ function exibirEstadoInicial() {
     icone.textContent = "✈\uFE0E";
 
     const titulo = document.createElement("h3");
-    titulo.textContent = "Bem-vindo ao Viajante!";
+    titulo.textContent = "Olá, sou o Viajante";
 
     const descricao = document.createElement("p");
-    descricao.textContent = "Envie uma mensagem para começar a conversar.";
+    descricao.textContent = "Sou o assistente de inteligência artificial da Sintaxe Turismo. Posso abrir um chamado para atendimento humano se você precisar.";
 
     boasVindas.append(icone, titulo, descricao);
     chatMessages.appendChild(boasVindas);
@@ -355,10 +361,24 @@ function renderizarExecucoes(execucoes = []) {
     botoes[0].click();
 }
 
-async function carregarMensagens(sessaoId) {
+function atualizarAtendimento(atendimento) {
+    atendimentoAtual = atendimento;
+    if (!atendimento) {
+        supportStatus.textContent = "Assistente de IA";
+    } else {
+        const estado = atendimento.estado === "aguardando" ? "Aguardando atendente" : "Atendimento humano";
+        supportStatus.textContent = `${estado} · #${atendimento.id}`;
+    }
+    atualizarControles();
+}
+
+async function carregarMensagens(sessaoId, silencioso = false) {
     const carga = ++ultimaCarga;
-    chatMessages.replaceChildren();
-    renderizarExecucoes();
+    if (!silencioso) {
+        chatMessages.replaceChildren();
+        renderizarExecucoes();
+        atualizarAtendimento(null);
+    }
 
     try {
         const dados = await requisicao(
@@ -368,7 +388,16 @@ async function carregarMensagens(sessaoId) {
             return;
         }
 
-        renderizarExecucoes(dados.execucoes);
+        const assinatura = JSON.stringify([dados.mensagens, dados.atendimento]);
+        if (silencioso && assinatura === ultimaConversa) {
+            return;
+        }
+        ultimaConversa = assinatura;
+        atualizarAtendimento(dados.atendimento);
+        chatMessages.replaceChildren();
+        if (!silencioso) {
+            renderizarExecucoes(dados.execucoes);
+        }
         if (dados.mensagens.length === 0) {
             exibirEstadoInicial();
             return;
@@ -385,8 +414,10 @@ async function carregarMensagens(sessaoId) {
         if (carga !== ultimaCarga || sessaoAtiva !== sessaoId) {
             return;
         }
-        exibirEstadoInicial();
-        alert(erro.message);
+        if (!silencioso) {
+            exibirEstadoInicial();
+            alert(erro.message);
+        }
     }
 }
 
@@ -408,7 +439,7 @@ async function enviarMensagem() {
 
     const indicador = document.createElement("div");
     indicador.className = "message message-assistant";
-    indicador.textContent = "Viajante está pensando...";
+    indicador.textContent = atendimentoAtual ? "Enviando mensagem..." : "Viajante está pensando...";
 
     chatMessages.appendChild(indicador);
     chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -446,6 +477,37 @@ async function enviarMensagem() {
 }
 
 newSessionButton.addEventListener("click", criarSessao);
+humanSupportButton.addEventListener("click", async () => {
+    const sessaoId = sessaoAtiva;
+    if (!sessaoId || humanSupportButton.disabled) {
+        return;
+    }
+    sessoesOcupadas.add(sessaoId);
+    atualizarControles();
+    try {
+        await requisicao(`/api/sessoes/${sessaoId}/chamado`, {method: "POST", body: "{}"});
+        if (sessaoAtiva === sessaoId) {
+            await carregarMensagens(sessaoId);
+        }
+    } catch (erro) {
+        alert(erro.message);
+    } finally {
+        sessoesOcupadas.delete(sessaoId);
+        atualizarControles();
+    }
+});
+setInterval(async () => {
+    if (document.hidden || !sessaoAtiva || !atendimentoAtual ||
+        sessoesOcupadas.has(sessaoAtiva) || consultandoAtendimento) {
+        return;
+    }
+    consultandoAtendimento = true;
+    try {
+        await carregarMensagens(sessaoAtiva, true);
+    } finally {
+        consultandoAtendimento = false;
+    }
+}, 2500);
 clearSessionButton.addEventListener("click", limparSessao);
 sendMessageButton.addEventListener("click", enviarMensagem);
 messageInput.addEventListener("keydown", event => {

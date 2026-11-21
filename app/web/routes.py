@@ -1,6 +1,7 @@
 from flask import Blueprint, current_app, jsonify, render_template, request
 from app.agent import memoria
 from app.agent.atividade_autonoma import executar_agente
+from app.database import repositorios
 from app.services import clientes, viagens
 from app.web import simulador
 
@@ -76,7 +77,9 @@ def limpar_sessao(sessao_id):
             "sucesso": True,
             "mensagem": "Histórico da sessão limpo."
         })
-    except (ValueError, LookupError) as erro:
+    except ValueError as erro:
+        return jsonify(sucesso=False, erro=str(erro)), 409
+    except LookupError as erro:
         return jsonify({
             "sucesso": False,
             "erro": str(erro)
@@ -90,20 +93,13 @@ def obter_mensagens(sessao_id):
             historico = memoria.obter_historico(sessao_id)
             execucoes = sessao["execucoes"].copy()
 
-        mensagens = [
-            {
-                "role": mensagem["role"],
-                "content": mensagem["content"]
-            }
-            for mensagem in historico
-            if mensagem.get("role") in ("user", "assistant")
-            and mensagem.get("content")
-        ]
+            chamado = repositorios.chamado_ativo(sessao["cliente_id"])
 
         return jsonify({
             "sucesso": True,
-            "mensagens": mensagens,
-            "execucoes": execucoes
+            "mensagens": simulador.mensagens_visiveis(historico),
+            "execucoes": execucoes,
+            "atendimento": {"id": chamado["id"], "estado": chamado["estado"]} if chamado else None
         })
 
     except (ValueError, LookupError) as erro:
@@ -111,6 +107,16 @@ def obter_mensagens(sessao_id):
             "sucesso": False,
             "erro": str(erro)
         }), 404
+
+
+@web.post("/api/sessoes/<sessao_id>/chamado")
+def solicitar_atendimento(sessao_id):
+    try:
+        with simulador.operar_sessao(sessao_id) as sessao:
+            chamado = repositorios.abrir_chamado(sessao["cliente_id"], "Solicitado pelo cliente.")
+        return jsonify(sucesso=True, id=chamado["id"], estado=chamado["estado"])
+    except LookupError:
+        return jsonify(sucesso=False, erro="Sessão não encontrada."), 404
 
 
 @web.route("/api/sessoes/<sessao_id>/mensagens", methods=["POST"])
@@ -135,6 +141,11 @@ def enviar_mensagem(sessao_id):
 
         with simulador.operar_sessao(sessao_id) as sessao:
             historico = memoria.obter_historico(sessao_id)
+            chamado = repositorios.chamado_ativo(sessao["cliente_id"])
+            if chamado:
+                historico.append({"role": "user", "content": mensagem.strip()})
+                memoria.atualizar_historico(sessao_id, historico)
+                return jsonify(sucesso=True, atendimento=chamado["estado"])
             identidade = sessao["telegram_chat_id"]
             cliente = clientes.buscar_cliente(identidade)
 

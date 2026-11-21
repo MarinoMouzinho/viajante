@@ -364,7 +364,7 @@ def test_contexto_reduzido_preserva_turnos_completos_e_historico(monkeypatch):
     assert mensagens[1:-1] == historico[5:]
     assert resultado["historico"][:len(historico)] == historico
     assert [item["function"]["name"] for item in entrada["ferramentas"]] == [
-        "consultar_documentacao"
+        "abrir_chamado", "consultar_documentacao"
     ]
 
 

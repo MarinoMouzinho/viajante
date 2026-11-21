@@ -160,16 +160,26 @@ def executar_agente(
 
         mensagens.append(mensagem_assistente)
         iteracoes += 1
+        chamado_aberto = None
+        solicitou_chamado = any(
+            chamada["function"]["name"] == "abrir_chamado" for chamada in chamadas
+        )
+
         for chamada in chamadas:
 
             nome_ferramenta = chamada["function"]["name"]
             argumentos = chamada["function"]["arguments"]
 
-            resultado = executar_ferramenta(
-                nome=nome_ferramenta,
-                argumentos=argumentos,
-                telegram_chat_id=telegram_chat_id
-            )
+            if solicitou_chamado and nome_ferramenta != "abrir_chamado":
+                resultado = {"sucesso": False, "erro": "Atendimento humano priorizado neste turno."}
+            else:
+                resultado = executar_ferramenta(
+                    nome=nome_ferramenta,
+                    argumentos=argumentos,
+                    telegram_chat_id=telegram_chat_id
+                )
+            if nome_ferramenta == "abrir_chamado" and resultado["sucesso"]:
+                chamado_aberto = resultado["dados"]["id"]
             if nome_ferramenta == "atualizar_telefone" and resultado["sucesso"]:
                 telefone_cadastrado = True
 
@@ -200,6 +210,13 @@ def executar_agente(
                 "content": conteudo_resultado
             })
 
+        if chamado_aberto is not None:
+            aviso = f"Abri o chamado #{chamado_aberto}. Aguarde um atendente assumir esta conversa."
+            mensagens.append({"role": "assistant", "content": aviso})
+            return {
+                "resposta": aviso, "historico": mensagens, "iteracoes": iteracoes,
+                "acoes": acoes, "metricas": metricas()
+            }
 
     return {
         "resposta": (

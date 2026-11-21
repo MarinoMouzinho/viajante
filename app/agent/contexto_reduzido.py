@@ -25,7 +25,7 @@ def selecionar_ferramentas(mensagem: str) -> list:
         nomes = {"listar_viagens", "buscar_viagens", "registrar_demanda"}
     else:
         return FERRAMENTAS
-    return [item for item in FERRAMENTAS if item["function"]["name"] in nomes]
+    return [item for item in FERRAMENTAS if item["function"]["name"] in nomes | {"abrir_chamado"}]
 
 
 def reduzir_historico(mensagens: list) -> list:

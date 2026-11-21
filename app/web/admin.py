@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 from flask import Blueprint, abort, jsonify, render_template, request
 
 from app.database import repositorios
+from app.agent import memoria
+from app.web import simulador
 
 admin = Blueprint("admin", __name__)
 
@@ -25,6 +27,66 @@ def restringir_ao_simulador_local():
 @admin.get("/admin")
 def painel():
     return render_template("admin.html")
+
+
+@admin.get("/admin/chamados")
+def painel_chamados():
+    return render_template("chamados.html")
+
+
+@admin.get("/api/admin/chamados")
+def obter_chamados():
+    chamados = repositorios.listar_chamados()
+    for chamado in chamados:
+        chamado["sessao_disponivel"] = bool(simulador.sessao_do_cliente(chamado["cliente_id"]))
+    resposta = jsonify(chamados=chamados)
+    resposta.cache_control.no_store = True
+    return resposta
+
+
+@admin.route("/api/admin/chamados/<int:chamado_id>", methods=["GET", "POST"])
+def operar_chamado(chamado_id):
+    if not 1 <= chamado_id <= 2**63 - 1:
+        return jsonify(erro="Chamado não encontrado."), 404
+    chamado = repositorios.obter_chamado(chamado_id)
+    if chamado is None:
+        return jsonify(erro="Chamado não encontrado."), 404
+    sessao_id = simulador.sessao_do_cliente(chamado["cliente_id"])
+    dados = request.get_json(silent=True) if request.method == "POST" else None
+    acao = dados.get("acao") if isinstance(dados, dict) else None
+    if not sessao_id:
+        if acao == "encerrar" and repositorios.alterar_chamado(chamado_id, "encerrado"):
+            return jsonify(sucesso=True)
+        return jsonify(erro="A conversa não está mais disponível no simulador."), 409
+
+    try:
+        with simulador.operar_sessao(sessao_id):
+            chamado = repositorios.obter_chamado(chamado_id)
+            historico = memoria.obter_historico(sessao_id)
+            if request.method == "GET":
+                resposta = jsonify(estado=chamado["estado"], mensagens=simulador.mensagens_visiveis(historico))
+                resposta.cache_control.no_store = True
+                return resposta
+
+            if acao in ("assumir", "encerrar"):
+                estado = "em_atendimento" if acao == "assumir" else "encerrado"
+                if not repositorios.alterar_chamado(chamado_id, estado):
+                    return jsonify(erro="O chamado já mudou de estado."), 409
+            elif acao == "responder":
+                mensagem = dados.get("mensagem")
+                if not isinstance(mensagem, str) or not 1 <= len(mensagem.strip()) <= 4000:
+                    return jsonify(erro="Informe uma mensagem de até 4.000 caracteres."), 400
+                if chamado["estado"] != "em_atendimento":
+                    return jsonify(erro="Assuma o chamado antes de responder."), 409
+                historico.append({
+                    "role": "assistant", "name": "atendimento_humano", "content": mensagem.strip()
+                })
+                memoria.atualizar_historico(sessao_id, historico)
+            else:
+                return jsonify(erro="Ação inválida."), 400
+        return jsonify(sucesso=True)
+    except LookupError:
+        return jsonify(erro="A conversa não está mais disponível no simulador."), 409
 
 
 @admin.get("/api/admin/intencoes")

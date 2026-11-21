@@ -47,6 +47,16 @@ def inicializar_banco():
             BEGIN
                 UPDATE assentos_reservados SET ativo = 0 WHERE reserva_id = NEW.id;
             END;
+            CREATE TABLE IF NOT EXISTS chamados_atendimento (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+                motivo TEXT NOT NULL,
+                estado TEXT NOT NULL DEFAULT 'aguardando'
+                    CHECK (estado IN ('aguardando', 'em_atendimento', 'encerrado')),
+                criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS chamado_ativo_por_cliente
+                ON chamados_atendimento (cliente_id) WHERE estado <> 'encerrado';
             CREATE TABLE IF NOT EXISTS demandas_viagem (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 destino TEXT NOT NULL,
@@ -85,6 +95,55 @@ def inicializar_banco():
         conexao.commit()
     finally:
         conexao.close()
+
+def abrir_chamado(cliente_id: int, motivo: str) -> dict:
+    with closing(conectar()) as conexao, conexao:
+        conexao.execute("""
+            INSERT INTO chamados_atendimento (cliente_id, motivo) VALUES (?, ?)
+            ON CONFLICT (cliente_id) WHERE estado <> 'encerrado' DO NOTHING
+        """, (cliente_id, motivo))
+        return dict(conexao.execute("""
+            SELECT * FROM chamados_atendimento
+            WHERE cliente_id = ? AND estado <> 'encerrado'
+        """, (cliente_id,)).fetchone())
+
+
+def chamado_ativo(cliente_id: int) -> dict | None:
+    with closing(conectar()) as conexao:
+        linha = conexao.execute("""
+            SELECT * FROM chamados_atendimento
+            WHERE cliente_id = ? AND estado <> 'encerrado'
+        """, (cliente_id,)).fetchone()
+        return dict(linha) if linha else None
+
+
+def listar_chamados() -> list[dict]:
+    with closing(conectar()) as conexao:
+        return [dict(linha) for linha in conexao.execute("""
+            SELECT chamado.*, cliente.nome_telegram AS cliente
+            FROM chamados_atendimento chamado JOIN clientes cliente
+            ON cliente.id = chamado.cliente_id ORDER BY chamado.id DESC
+        """)]
+
+
+def obter_chamado(chamado_id: int) -> dict | None:
+    with closing(conectar()) as conexao:
+        linha = conexao.execute(
+            "SELECT * FROM chamados_atendimento WHERE id = ?", (chamado_id,)
+        ).fetchone()
+        return dict(linha) if linha else None
+
+
+def alterar_chamado(chamado_id: int, estado: str) -> bool:
+    anterior = "aguardando" if estado == "em_atendimento" else "encerrado"
+    with closing(conectar()) as conexao, conexao:
+        resultado = conexao.execute("""
+            UPDATE chamados_atendimento SET estado = ?
+            WHERE id = ? AND estado <> 'encerrado'
+              AND (? = 'encerrado' OR estado = ?)
+        """, (estado, chamado_id, estado, anterior))
+        return resultado.rowcount > 0
+
 
 def inserir_cliente(
     telegram_chat_id: str,

@@ -404,3 +404,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .admin-actions { white-space: nowrap; }
 .admin-actions button { padding: 5px; margin-right: 5px; }
 .admin-feedback { margin: 0; padding: 9px 12px; color: var(--muted); font-size: .79rem; }
+
+.message-humano { align-self: flex-start; background: #fff7dc; border-color: #d6bf83; }
+.ticket-conversation { min-height: 280px; max-height: 52vh; }
+.chat-header-actions { flex-wrap: wrap; }

@@ -1,7 +1,20 @@
 import json
 from app.services import clientes, demandas, documentacao, intencoes, viagens
+from app.database import repositorios
 
 FERRAMENTAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "abrir_chamado",
+            "description": "Encaminha a conversa para atendimento humano.",
+            "parameters": {
+                "type": "object",
+                "properties": {"motivo": {"type": "string", "description": "Resumo curto sem dados pessoais."}},
+                "required": ["motivo"]
+            }
+        }
+    },
     {
         "type": "function",
         "function": {
@@ -252,7 +265,18 @@ def executar_ferramenta(
     try:
         argumentos = _obter_argumentos(argumentos)
 
-        if nome == "consultar_documentacao":
+        if nome == "abrir_chamado":
+            identidade = _obter_identidade(telegram_chat_id)
+            motivo = argumentos.get("motivo")
+            if not isinstance(motivo, str) or not 1 <= len(motivo.strip()) <= 400:
+                raise ValueError("Informe um motivo de até 400 caracteres.")
+            cliente = clientes.buscar_cliente(identidade)
+            if not cliente:
+                raise LookupError("Cliente não encontrado.")
+            chamado = repositorios.abrir_chamado(cliente["id"], motivo.strip())
+            resultado = {"id": chamado["id"], "estado": chamado["estado"]}
+
+        elif nome == "consultar_documentacao":
             resultado = documentacao.consultar_documentacao(argumentos.get("pergunta"))
 
         elif nome == "listar_viagens":

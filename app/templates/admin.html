@@ -19,9 +19,7 @@
             </div>
         </header>
 
-        <nav class="session-bar" aria-label="Navegação">
-            <a href="{{ url_for('web.index') }}">← Voltar ao simulador</a>
-        </nav>
+        {% include "admin_nav.html" %}
 
         <section class="debug-panel admin-panel" aria-labelledby="intentTitle">
             <header class="panel-header admin-toolbar">
