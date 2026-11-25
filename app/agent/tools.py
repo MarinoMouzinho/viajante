@@ -189,13 +189,13 @@ FERRAMENTAS = [
                         "description": "Destino desejado."
                     },
                     "evento": {
-                        "type": "string",
+                        "type": ["string", "null"],
                         "description": (
                             "Evento relacionado ao destino, se houver."
                         )
                     },
                     "periodo": {
-                        "type": "string",
+                        "type": ["string", "null"],
                         "description": (
                             "Período desejado para a viagem, se informado."
                         )

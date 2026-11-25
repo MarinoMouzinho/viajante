@@ -107,6 +107,7 @@ está disponível no cadastro:
 - Identifique o destino desejado.
 - Identifique o evento, quando houver.
 - Identifique o período desejado, quando houver.
+- Omita evento e período ao chamar a ferramenta se não foram informados.
 - Utilize a ferramenta de registro de demanda quando houver
   informações suficientes.
 - Explique que o registro representa apenas uma manifestação

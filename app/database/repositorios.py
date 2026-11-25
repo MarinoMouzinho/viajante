@@ -1,6 +1,35 @@
 from contextlib import closing
 from app.database.conexao import conectar
 
+
+TABELAS_DEMANDA = (
+    """
+    CREATE TABLE IF NOT EXISTS demandas_viagem (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        destino TEXT NOT NULL,
+        evento TEXT NOT NULL DEFAULT '',
+        periodo TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'ativa'
+            CHECK (status IN ('ativa', 'inativa')),
+        criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (destino, evento, periodo)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS interessados_demanda (
+        demanda_id INTEGER NOT NULL,
+        cliente_id INTEGER NOT NULL,
+        criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (demanda_id, cliente_id),
+        FOREIGN KEY (demanda_id)
+            REFERENCES demandas_viagem(id),
+        FOREIGN KEY (cliente_id)
+            REFERENCES clientes(id)
+    )
+    """,
+)
+
+
 def inicializar_banco():
     """
     Cria as tabelas iniciais do banco de dados, caso ainda não existam.
@@ -57,26 +86,6 @@ def inicializar_banco():
             );
             CREATE UNIQUE INDEX IF NOT EXISTS chamado_ativo_por_cliente
                 ON chamados_atendimento (cliente_id) WHERE estado <> 'encerrado';
-            CREATE TABLE IF NOT EXISTS demandas_viagem (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                destino TEXT NOT NULL,
-                evento TEXT NOT NULL DEFAULT '',
-                periodo TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'ativa'
-                    CHECK (status IN ('ativa', 'inativa')),
-                criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE (destino, evento, periodo)
-            );
-            CREATE TABLE IF NOT EXISTS interessados_demanda (
-                demanda_id INTEGER NOT NULL,
-                cliente_id INTEGER NOT NULL,
-                criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (demanda_id, cliente_id),
-                FOREIGN KEY (demanda_id)
-                    REFERENCES demandas_viagem(id),
-                FOREIGN KEY (cliente_id)
-                    REFERENCES clientes(id)
-            );
             CREATE TABLE IF NOT EXISTS sessoes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 cliente_id INTEGER NOT NULL UNIQUE,
@@ -92,9 +101,67 @@ def inicializar_banco():
             );
         """)
 
-        conexao.commit()
+        _inicializar_demandas(conexao)
     finally:
         conexao.close()
+
+def _inicializar_demandas(conexao):
+    # O esquema antigo pode referenciar clientes.telegram_id, coluna já removida.
+    conexao.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with conexao:
+            conexao.execute("BEGIN IMMEDIATE")
+            for comando in TABELAS_DEMANDA:
+                conexao.execute(comando)
+            demandas = {linha["name"] for linha in conexao.execute("PRAGMA table_info(demandas_viagem)")}
+            interessados = {linha["name"] for linha in conexao.execute("PRAGMA table_info(interessados_demanda)")}
+            if "cliente_id" not in demandas and "telegram_id" not in interessados:
+                return
+
+            conexao.execute("ALTER TABLE interessados_demanda RENAME TO interessados_legados")
+            conexao.execute("ALTER TABLE demandas_viagem RENAME TO demandas_legadas")
+            for comando in TABELAS_DEMANDA:
+                conexao.execute(comando)
+
+            conexao.execute("""
+                INSERT INTO demandas_viagem (id, destino, evento, periodo, status, criado_em)
+                SELECT MIN(id), destino, evento, periodo,
+                       CASE WHEN MAX(status = 'ativa') THEN 'ativa' ELSE 'inativa' END,
+                       MIN(criado_em)
+                FROM demandas_legadas GROUP BY destino, evento, periodo
+            """)
+            if "cliente_id" in demandas:
+                conexao.execute("""
+                    INSERT INTO interessados_demanda (demanda_id, cliente_id, criado_em)
+                    SELECT nova.id, antiga.cliente_id, MIN(antiga.criado_em)
+                    FROM demandas_legadas antiga
+                    JOIN demandas_viagem nova USING (destino, evento, periodo)
+                    GROUP BY nova.id, antiga.cliente_id
+                """)
+
+            origem_cliente = (
+                "LEFT JOIN clientes c ON c.telegram_chat_id = i.telegram_id"
+                if "telegram_id" in interessados else
+                "LEFT JOIN clientes c ON c.id = i.cliente_id"
+            )
+            conexao.execute(f"""
+                INSERT INTO interessados_demanda (demanda_id, cliente_id, criado_em)
+                SELECT nova.id, c.id, COALESCE(MIN(i.criado_em), CURRENT_TIMESTAMP)
+                FROM interessados_legados i
+                JOIN demandas_legadas antiga ON antiga.id = i.demanda_id
+                JOIN demandas_viagem nova USING (destino, evento, periodo)
+                {origem_cliente}
+                GROUP BY nova.id, c.id
+                ON CONFLICT (demanda_id, cliente_id) DO UPDATE
+                SET criado_em = MIN(interessados_demanda.criado_em, excluded.criado_em)
+            """)
+            conexao.execute("DROP TABLE interessados_legados")
+            conexao.execute("DROP TABLE demandas_legadas")
+            if conexao.execute("PRAGMA foreign_key_check(interessados_demanda)").fetchone():
+                raise RuntimeError("Há vínculos inválidos na migração de demandas.")
+    finally:
+        conexao.execute("PRAGMA foreign_keys = ON")
+
 
 def abrir_chamado(cliente_id: int, motivo: str) -> dict:
     with closing(conectar()) as conexao, conexao:
@@ -436,12 +503,13 @@ def registrar_demanda(
     with closing(conectar()) as conexao:
         with conexao:
             cursor = conexao.execute("""
-                INSERT OR IGNORE INTO demandas_viagem (
+                INSERT INTO demandas_viagem (
                     destino,
                     evento,
                     periodo
                 )
                 VALUES (?, ?, ?)
+                ON CONFLICT (destino, evento, periodo) DO NOTHING
             """, (destino, evento, periodo))
 
             demanda_criada = cursor.rowcount > 0
