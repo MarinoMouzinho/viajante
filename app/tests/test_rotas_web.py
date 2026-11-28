@@ -282,3 +282,20 @@ def test_atendimento_humano_assume_responde_e_devolve_ao_agente(cliente_web, mon
     assert cliente_web.post(f"{base}/mensagens", json={"mensagem": "Obrigada."}).status_code == 200
     assert len(chamadas) == 2
     assert any(item.get("name") == "atendimento_humano" for item in chamadas[-1]["mensagens"])
+
+
+def test_painel_demandas_lista_interesses_e_filtra_estado(cliente_web):
+    from app.services import demandas
+
+    clientes.cadastrar_cliente("123")
+    clientes.cadastrar_cliente("456")
+    demandas.registrar_demanda("123", "Cabo Branco", periodo="final do mês")
+    demandas.registrar_demanda("456", "Cabo Branco", periodo="final do mês")
+
+    painel = cliente_web.get("/admin/demandas")
+    assert painel.status_code == 200
+    assert b"cabo branco" in painel.data
+    assert b"<td>2</td>" in painel.data
+    assert b"cabo branco" in cliente_web.get("/admin/demandas?estado=ativa").data
+    assert b"Nenhuma demanda neste filtro." in cliente_web.get("/admin/demandas?estado=inativa").data
+    assert cliente_web.get("/admin/demandas?estado=desconhecido").status_code == 400

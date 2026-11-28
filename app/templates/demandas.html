@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Demandas | Viajante</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <main class="desktop-window admin-window">
+        <header class="title-bar">
+            <div class="title"><h1>Demandas de viagem</h1></div>
+        </header>
+        {% include "admin_nav.html" %}
+        <section class="debug-panel admin-panel" aria-labelledby="demandaTitle">
+            <header class="panel-header admin-toolbar">
+                <h2 id="demandaTitle">Interesse por novas viagens</h2>
+                <form class="chat-header-actions" action="{{ url_for('admin.painel_demandas') }}" method="get">
+                    <label for="demandaEstado">Estado</label>
+                    <select id="demandaEstado" name="estado">
+                        {% for valor, rotulo in [('todas', 'Todas'), ('ativa', 'Ativas'), ('inativa', 'Inativas')] %}
+                            <option value="{{ valor }}"{% if estado == valor %} selected{% endif %}>{{ rotulo }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit">Atualizar</button>
+                </form>
+            </header>
+            <div class="admin-table-wrap" role="region" aria-labelledby="demandaTitle" tabindex="0">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">ID</th>
+                            <th scope="col">Destino</th>
+                            <th scope="col">Evento</th>
+                            <th scope="col">Período</th>
+                            <th scope="col">Interessados</th>
+                            <th scope="col">Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for demanda in demandas %}
+                            <tr>
+                                <td>#{{ demanda.id }}</td>
+                                <td>{{ demanda.destino }}</td>
+                                <td>{{ demanda.evento or '—' }}</td>
+                                <td>{{ demanda.periodo or '—' }}</td>
+                                <td>{{ demanda.quantidade_interessados }}</td>
+                                <td>{{ 'Ativa' if demanda.status == 'ativa' else 'Inativa' }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="6">Nenhuma demanda neste filtro.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

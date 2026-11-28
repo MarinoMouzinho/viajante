@@ -392,6 +392,9 @@ button:active:not(:disabled) { transform: translateY(1px); }
 }
 
 .admin-window { height: auto; min-height: 0; }
+.admin-nav { justify-content: flex-start; flex-wrap: wrap; }
+.admin-nav a { padding: 5px 8px; }
+.admin-nav a[aria-current="page"] { font-weight: 700; text-decoration: none; }
 .admin-panel { margin: 12px; }
 .admin-toolbar { flex-wrap: wrap; }
 .admin-toolbar label, .admin-toolbar select { font-size: .78rem; }

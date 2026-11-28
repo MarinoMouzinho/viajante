@@ -5,6 +5,7 @@ from flask import Blueprint, abort, jsonify, render_template, request
 
 from app.database import repositorios
 from app.agent import memoria
+from app.services import demandas
 from app.web import simulador
 
 admin = Blueprint("admin", __name__)
@@ -27,6 +28,16 @@ def restringir_ao_simulador_local():
 @admin.get("/admin")
 def painel():
     return render_template("admin.html")
+
+
+@admin.get("/admin/demandas")
+def painel_demandas():
+    estado = request.args.get("estado", "todas")
+    try:
+        registros = demandas.listar_demandas(estado)
+    except ValueError as erro:
+        abort(400, description=str(erro))
+    return render_template("demandas.html", demandas=registros, estado=estado)
 
 
 @admin.get("/admin/chamados")
