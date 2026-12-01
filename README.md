@@ -124,6 +124,22 @@ Para rodar a suíte automatizada:
 python -m pytest -q
 ```
 
+### Demonstrar o atendimento humano
+
+1. Abra uma sessão no simulador. A mensagem inicial apresenta o Viajante
+   como assistente de IA da Sintaxe Turismo.
+2. Peça para falar com um atendente no chat ou use **Atendimento humano**.
+   O chamado entra na fila e o assistente de IA pausa as respostas.
+3. Em outra aba, abra **Modo administrador → Chamados de atendimento**.
+   Selecione o chamado, clique em **Assumir** e responda. A resposta
+   aparece no simulador identificada como atendimento humano.
+4. Clique em **Encerrar** no painel. A próxima mensagem do cliente volta
+   para o agente de IA.
+
+Os chamados ficam no SQLite. As mensagens ao vivo usam a sessão do
+simulador, que fica disponível enquanto o servidor e a sessão estiverem
+ativos.
+
 ## Evolução por sprint
 
 ### Sprint 01 — Estrutura inicial e dados
@@ -156,6 +172,41 @@ a versão de agente único.
 Os testes cobriram a disputa pela última vaga e a liberação por cancelamento.
 As chamadas reais à Groq confirmaram a gravação de uma reserva pendente nas
 duas versões. O comparativo de desempenho segue exploratório.
+
+### Sprint 04 — Refinamento do atendimento
+
+O agente passou a responder em texto ou listas no simulador. As ferramentas
+de viagens passaram a retornar apenas os assentos livres, considerando os
+bloqueios do SQLite.
+
+O simulador passou a identificar o Viajante como assistente de IA e ganhou
+um fluxo de atendimento humano. O cliente pode solicitar um chamado, um
+atendente pode assumir e responder no painel, e o agente volta a responder
+após o encerramento. O painel também ganhou uma aba para consultar demandas
+e acompanhar a quantidade de interessados.
+
+O registro de demandas passou a aceitar evento e período ausentes. A
+migração do SQLite preserva os vínculos de interesse de bancos antigos e
+unifica demandas repetidas pelo mesmo destino, evento e período.
+
+Ao fim da sprint, a suíte local registrou **148 testes aprovados**. Os testes
+cobrem o filtro de assentos livres, a conversão de tabelas em listas, o
+encaminhamento para um atendente e a retomada pela IA, além do registro e da
+exibição de demandas. Os cenários que dependem de respostas da LLM foram
+testados com respostas simuladas.
+
+Para a validação final no navegador com a Groq, ficam estes três cenários:
+
+1. **Consulta e reserva em vários turnos.** Perguntar pelos assentos livres
+   e depois pedir uma vaga na janela para a mesma viagem. Verificar se o
+   agente retoma a viagem certa, responde em lista ou texto e se o assento
+   atribuído sai da disponibilidade.
+2. **Atendimento humano.** Pedir um atendente pelo chat, assumir o chamado
+   em outra aba, responder e encerrar. Verificar se a IA pausa durante o
+   atendimento e retoma na mensagem seguinte.
+3. **RAG e demandas.** Perguntar sobre bagagem e conferir a seção citada.
+   Em seguida, solicitar uma viagem fora do catálogo sem informar evento
+   e conferir se a demanda aparece no painel.
 
 ## Reproduzir a avaliação
 
@@ -217,3 +268,18 @@ e gravou o assento esperado:
 A redução de contexto trouxe economia na amostra de consulta de preço, mas
 não na de reserva. A rodada completa atingiu o limite de execução e o
 comparativo geral segue inconclusivo. O modo reduzido permanece experimental.
+
+## Trabalhos futuros
+
+- **Avaliar uma arquitetura multiagente.** Prototipar um roteador e agentes
+  especializados em catálogo, reservas e documentação. Comparar essa
+  arquitetura com o agente único e o modo reduzido, usando o mesmo modelo,
+  os mesmos cenários e as mesmas regras de negócio. Medir qualidade das
+  respostas, correção das operações no SQLite, tokens e latência, incluindo
+  as chamadas de roteamento.
+- **Completar o comparativo de desempenho.** Investigar o HTTP 400 na
+  consulta de preço no modo reduzido e repetir os cenários em lotes pequenos.
+  Separar a latência da LLM da espera por cota da Groq.
+- **Integrar um canal de atendimento.** Ligar o agente ao Telegram ou ao
+  WhatsApp e verificar o fluxo com um backend de viagens conectado ao canal,
+  incluindo a transferência da conversa para um atendente.
