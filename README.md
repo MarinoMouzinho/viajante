@@ -60,6 +60,54 @@ flowchart LR
 | [`app/web/`](app/web/), [`app/templates/`](app/templates/) e [`app/static/`](app/static/) | Implementam a API Flask, o simulador e o painel administrativo local. |
 | [`app/tests/`](app/tests/) e [`scripts/`](scripts/) | Reúnem os testes automatizados e o benchmark com chamadas reais à Groq. |
 
+### Harness do agente
+
+O **harness** é o código que prepara e controla cada turno do agente. No
+Viajante, o ciclo roda em [`atividade_autonoma.py`](app/agent/atividade_autonoma.py),
+com validações nas ferramentas e nos serviços. A rota do simulador decide
+se a mensagem segue para a IA ou para um atendimento humano em andamento.
+
+```mermaid
+flowchart TD
+    Entrada["Mensagem do cliente · Flask"] --> Handoff{"Há chamado ativo?"}
+    Handoff -->|Sim| Humano["Conversa no painel administrativo"]
+    Handoff -->|Não| Contexto
+
+    subgraph Harness["Harness do Viajante"]
+        direction TB
+        Contexto["Monta contexto: instruções, histórico e estado do telefone"]
+        Contexto --> Modelo["LLM na Groq interpreta o pedido"]
+        Modelo --> Decisao{"Resposta direta ou chamada de ferramenta?"}
+        Decisao -->|Com resposta| Formato["Converte tabelas Markdown em listas"]
+        Decisao -->|Com chamadas| Limite{"Ainda há iterações disponíveis?"}
+        Limite -->|Não| Fim["Resposta de contingência"]
+        Limite -->|Sim| Execucao["Executa tools com argumentos validados e identidade da sessão"]
+        Resultado{"Chamado humano aberto?"}
+        Resultado -->|Não| Modelo
+        Resultado -->|Sim| FimHumano["Confirma a abertura do chamado e encerra o turno"]
+    end
+
+    Execucao --> Tools["Catálogo, reservas, demandas, RAG e chamados"]
+    Tools --> Resultado
+    Formato --> Saida["Chat · histórico e métricas do turno"]
+    Fim --> Saida
+    FimHumano --> Saida
+    FimHumano -.->|próximas mensagens| Humano
+    Humano -.->|IA volta após encerrar o chamado| Entrada
+```
+
+Os **guardrails** aparecem em três pontos do fluxo:
+
+- **Instruções:** o contexto orienta a IA a citar as fontes do RAG, apresentar
+  só assentos livres nas consultas e recorrer ao atendimento humano quando
+  necessário.
+- **Execução:** os serviços validam reservas e filtram os assentos disponíveis,
+  e as ferramentas que operam sobre um cliente usam a identidade da sessão.
+  O ciclo limita as iterações de ferramentas e prioriza o encaminhamento
+  humano quando ele aparece no mesmo lote de chamadas.
+- **Saída e inspeção:** o harness converte tabelas da resposta em listas. O
+  simulador exibe chamadas, resultados, tokens e latência por turno.
+
 ### Reservas e disponibilidade
 
 O backend verifica se o cliente tem telefone cadastrado e se há assentos
